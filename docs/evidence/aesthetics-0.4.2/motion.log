@@ -1,0 +1,7 @@
+Plugin font: DirectWrite, native-pixel grayscale glyphs.
+181 frames in 2.62s, 69 per second
+capture native-font=true
+capture preferences fps=60 floor=3 floor-filter=9987 bike=9987
+capture screen main scores=false
+capture plugin modern-ui running
+X connection to :105 broken (explicit kill or server shutdown).

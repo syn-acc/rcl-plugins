@@ -11,3 +11,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python tools/rclp.py check all
+      - run: python tools/test_rclp.py
+      - run: python tools/test_aesthetics.py
+      - run: python tools/build_modern_ui.py --check
+      - run: python tools/build_competitive_prototype.py --check

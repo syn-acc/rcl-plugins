@@ -1,0 +1,6 @@
+Plugin font: DirectWrite, native-pixel grayscale glyphs.
+193 frames in 3.40s, 57 per second
+capture native-font=true
+capture screen plugin:modern-ui:help scores=false
+capture plugin modern-ui running
+X connection to :105 broken (explicit kill or server shutdown).

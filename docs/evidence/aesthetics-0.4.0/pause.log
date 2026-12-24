@@ -1,0 +1,7 @@
+221 frames in 8.87s, 25 per second
+capture camera mode=1 fov=85
+capture native-font=true
+capture screen main scores=false
+capture plugin modern-ui running
+turns 0 heading (0, -1) braking false alive true binds 64
+Plugin font: DirectWrite, native-pixel grayscale glyphs.

@@ -1,0 +1,4 @@
+181 frames in 3.61s, 50 per second
+capture native-font=false
+capture preferences fps=360 floor=3 floor-filter=9987 bike=9987
+capture screen main scores=false

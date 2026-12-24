@@ -1,0 +1,71 @@
+ok    a Rust API 2 skin
+ok    a Rust API 5 skin
+ok    a Rust API 6 skin
+ok    API 2 needs its draw permission
+ok    a look
+ok    a script
+ok    a tool
+ok    a texture
+ok    its own table called game
+ok    no plugin.json
+ok    broken plugin.json
+ok    plugin.json that is a list
+ok    an id with a path
+ok    an id Windows keeps
+ok    a version with letters
+ok    another api
+ok    an api that is no number
+ok    no licence
+ok    a name too long in bytes
+ok    a name on two lines
+ok    a permission twice
+ok    a misspelt key
+ok    an unknown kind
+ok    an unknown hook
+ok    an unknown permission
+ok    hooks that are a word
+ok    a look with a script
+ok    a slot without its file
+ok    a file without its slot
+ok    a colour there is none of
+ok    a colour that is a name
+ok    a picture that is none
+ok    a font
+ok    a font in capitals
+ok    the slot for fonts
+ok    a language
+ok    the list of languages
+ok    a language that includes
+ok    the same, further in
+ok    the same in quotes
+ok    the same after an empty word
+ok    the same with an escape
+ok    the same before a zero byte
+ok    no script
+ok    a compiled script
+ok    a script with zero bytes
+ok    a script too long
+ok    a hook without a function
+ok    a function that is no hook
+ok    a permission forgotten
+ok    a hook without its permission
+ok    practice in an interface
+ok    a program along with it
+ok    a hidden file
+ok    a file outside
+ok    two files but for capitals
+ok    a bomb
+ok    no zip
+ok    a damaged zip
+ok    another way of packing
+ok    the template for a look
+ok    the template for a interface
+ok    the template for a tool
+ok    a folder with another name than the id
+ok    a key is not written over
+ok    publish
+ok    API 1 and API 2 share the catalogue format
+ok    a change without a new version
+ok    a lower version
+ok    an update is not reviewed by itself
+0 wrong

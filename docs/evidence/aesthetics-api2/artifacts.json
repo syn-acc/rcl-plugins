@@ -1,0 +1,19 @@
+{
+  "artifacts": [
+    {
+      "name": "modern-ui.rclp",
+      "bytes": 2530506,
+      "sha256": "33e989894bb95f130370729ffec3574cf8f87c3131195087e028d7ac8f95e027"
+    },
+    {
+      "name": "competitive-api3-source.zip",
+      "bytes": 5509260,
+      "sha256": "c523a271a5cc64b023dbf4e1ea3a8966d54f178a2334cd14c95d478a66799a3e"
+    }
+  ],
+  "native_client_revision": "d2e5e852eb0e456a378533c8ac844fea200ad40a",
+  "native_client_sha256": "4154edd1f4aadba7780e1d80a6162afe53b5fa58c502678efc0755b8dff5a69c",
+  "native_acceptance_revision": "ba14b0773762a730147ba99f151c52e493a38b30",
+  "environment": "Wine 11 / Xvfb",
+  "note": "Menu captures precede the HUD text sizing fix; gameplay was recaptured after it. Final package passed native acceptance and plugin-check."
+}

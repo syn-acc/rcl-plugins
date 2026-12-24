@@ -137,6 +137,10 @@ def problems(files):
     except ValueError as e:
         return ['plugin.json cannot be read: %s' % e], None
 
+    if type(info.get('api')) is int and info['api'] in (2, 3, 4, 5, 6):
+        from rclp_api2 import problems as api2_problems
+        return api2_problems(files, info)
+
     id, version = info.get('id'), info.get('version')
     if not isinstance(id, str) or not re.fullmatch(r'[a-z0-9][a-z0-9-]{1,39}', id) or DEVICES.match(id):
         wrong.append('"id" has to be 2 to 40 of a-z, 0-9 and -')
@@ -342,7 +346,7 @@ def publish(path):
     for info, data in plugins:
         with open(os.path.join(ROOT, 'packages', '%s-%s.rclp' % (info['id'], info['version'])), 'wb') as f:
             f.write(data)
-        entry = {k: info[k] for k in ('id', 'version', 'api', 'kind', 'permissions') + tuple(TEXT)}
+        entry = {k: info[k] for k in ('id', 'version', 'api', 'kind', 'permissions') + tuple(TEXT) if k in info}
         entry.update(size=len(data), sha256=hashlib.sha256(data).hexdigest(),
                      ranked=info['version'] in reviewed.get(info['id'], []))
         entries.append(entry)

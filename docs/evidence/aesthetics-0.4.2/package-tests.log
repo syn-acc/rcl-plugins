@@ -1,0 +1,10 @@
+
+running 5 tests
+test plug::aesthetics_acceptance::aesthetics_copy_rescan_enable_uses_only_the_package_and_stock_defaults ... ok
+test plug::aesthetics_acceptance::aesthetics_exit_disable_and_reenable_keep_the_plugin ... ok
+test plug::aesthetics_acceptance::aesthetics_menu_animation_and_gameplay_stay_within_host_limits ... ok
+test plug::aesthetics_acceptance::aesthetics_scoreboard_render_capture ... ok
+test plug::aesthetics_acceptance::aesthetics_scoreboard_uses_complete_snapshots_without_inferred_kills_or_deaths ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 107 filtered out; finished in 10.59s
+

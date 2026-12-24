@@ -1,0 +1,13 @@
+
+running 4 tests
+test plug::aesthetics_acceptance::aesthetics_exit_disable_and_reenable_keep_the_plugin ... ok
+test plug::aesthetics_acceptance::aesthetics_menu_animation_and_gameplay_stay_within_host_limits ... ok
+test plug::aesthetics_acceptance::aesthetics_scoreboard_render_capture ... Plugin font: DirectWrite, native-pixel grayscale glyphs.
+ok
+test plug::aesthetics_acceptance::aesthetics_scoreboard_uses_complete_snapshots_without_inferred_kills_or_deaths ... Plugin font: DirectWrite, native-pixel grayscale glyphs.
+ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 105 filtered out; finished in 12.36s
+
+X connection to :105 broken (explicit kill or server shutdown).
+X connection to :105 broken (explicit kill or server shutdown).

@@ -1,0 +1,5 @@
+270 frames in 5.10s, 53 per second
+capture native-font=true
+capture screen plugin:modern-ui:cameras scores=false
+capture plugin modern-ui running
+Plugin font: DirectWrite, native-pixel grayscale glyphs.

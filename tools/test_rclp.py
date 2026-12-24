@@ -8,6 +8,8 @@ LOOK = {'id': 'a-look', 'name': 'A', 'version': '1.0.0', 'api': 1, 'kind': 'look
 SCRIPT = dict(LOOK, kind='interface', hooks=['on_frame_hud'], permissions=['hud'])
 PALETTE = b'{"accent": "#112233"}'
 MAIN = b'function on_frame_hud() draw.text(1, 1, "game.me", 9, "#FFFFFF") end -- practice.cycles'
+RUST = {'id':'rust-ui','name':'Rust UI','version':'1.0.0','api':2,'author':'a',
+        'licence':'MIT','summary':'s','permissions':['hud']}
 PNG = b'\x89PNG\r\n\x1a\n'
 
 
@@ -29,6 +31,10 @@ def script(main=MAIN, **more):
 
 # what it is, its files, a part of what has to be said about it ('' for nothing)
 CASES = [
+    ('a Rust API 2 skin', files(RUST, main_dot_lua=MAIN), ''),
+    ('a Rust API 5 skin', files(dict(RUST,api=5), main_dot_lua=MAIN), ''),
+    ('a Rust API 6 skin', files(dict(RUST,api=6), main_dot_lua=MAIN), ''),
+    ('API 2 needs its draw permission', files(dict(RUST,permissions=[]), main_dot_lua=MAIN), 'needs'),
     ('a look', look(), ''),
     ('a script', script(), ''),
     ('a tool', script(b'function on_load() practice.cycles() end', kind='tool', hooks=['on_load'], permissions=['practice']), ''),
@@ -40,7 +46,7 @@ CASES = [
     ('an id with a path', look(id='../evil'), '"id"'),
     ('an id Windows keeps', look(id='con'), '"id"'),
     ('a version with letters', look(version='1.0b'), '"version"'),
-    ('another api', look(api=2), '"api"'),
+    ('another api', look(api=99), '"api"'),
     ('an api that is no number', look(api=True), '"api"'),
     ('no licence', look(licence=''), '"licence"'),
     ('a name too long in bytes', look(name='\u00e9' * 21), '"name"'),
@@ -152,6 +158,7 @@ def main():
         code, said = run('check', 'all')
         judge('a folder with another name than the id', code == 1 and 'folder' in said, said)
         shutil.rmtree(os.path.join(home, 'plugins', 'bb'))
+        write(os.path.join(home, 'plugins', 'rust-ui'), files(RUST, main_dot_lua=MAIN))
         try:
             import cryptography
         except ImportError:
@@ -167,6 +174,8 @@ def main():
                     return json.loads(f.read().split(b'\n', 1)[1].decode())
             code, said = run('publish', 'key.pem')
             judge('publish', code == 0 and listed()['serial'] == 1 and listed()['plugins'][0]['ranked'], said)
+            judge('API 1 and API 2 share the catalogue format',
+                  [entry['api'] for entry in listed()['plugins']] == [1,2], said)
             write(os.path.join(home, 'plugins', 'a-look'), {'palette.json': b'{}'})
             code, said = run('check', 'all')
             judge('a change without a new version', code == 1 and 'out already' in said, said)

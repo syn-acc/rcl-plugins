@@ -1,0 +1,2306 @@
+diff --git a/PLUGINS.md b/PLUGINS.md
+index d3cb076..ef3b2d9 100644
+--- a/PLUGINS.md
++++ b/PLUGINS.md
+@@ -64,7 +64,7 @@ Choosing another preset, or switching the plugin off, brings the player's own se
+ 
+ **What stays fair.** A cycle's wall is as solid and as high as in the original, whatever its picture says, and keeps the player's colour. Bikes keep about their size. Plugins bring no native code and no shaders.
+ 
+-**In `menus.txt`**, `! plug:my-plugin a_text a_help` opens your page and `! plug:my-plugin:top a_text a_help` the page `top` of it. **Plugins** is always in the main menu, added at its end if you leave it out.
++**In `menus.txt`**, `! plug:my-plugin a_text a_help` opens your page and `! plug:my-plugin:top a_text a_help` the page `top` of it. **Plugins** stays reachable: it is added to the main menu unless that menu or a direct submenu already contains an unconditional `! plugins` entry.
+ 
+ ### plugin.json
+ | Name | |
+@@ -72,7 +72,7 @@ Choosing another preset, or switching the plugin off, brings the player's own se
+ | `id` | 2 to 40 of `a-z`, `0-9`, `-`; the folder's or file's name |
+ | `name`, `author`, `licence`, `summary` | what players see; all needed |
+ | `version` | three numbers, `"1.0.0"` |
+-| `api` | `2` |
++| `api` | `2` or `3`; use `3` for the extensions below |
+ | `permissions` | what the script uses, from the list below. Players see them before they switch it on |
+ | `hosts` | the sites it talks to, with the permission `web` |
+ | `needs` | plugins that have to be on too: `["other-plugin 1.2.0"]`, that version or newer |
+@@ -94,7 +94,8 @@ The game calls these functions if your script has them:
+ | `on_settings(name)` | the player changed a row of your page |
+ | `on_action(id)` | a key for one of your actions was pressed |
+ | `on_round_start()`, `on_round_end()` | |
+-| `on_death(name, own)` | a cycle is gone; `own` is true for the player's |
++| `on_death(name, own, player_id, life_id)` | a cycle is gone; `own` is true for the player's. API 2 callbacks can ignore the added arguments |
++| `on_session_end()` | the current game was left; clear observations for that session |
+ | `on_frame_hud()`, `on_frame_menu()` | every frame, over the game or beneath the menu. The only place to draw; needs `hud` |
+ | `on_line(text)` | a line came into the console, without its colours |
+ | `on_chat_show(name, line)` | before a chat line is shown. Return `false` to hide it or a text to show instead; needs `chat` |
+@@ -118,12 +119,109 @@ What a script can call, by permission:
+ The screen is 1080 high and `draw.width()` wide, from the top left. A colour is `"#RRGGBB"`. `rubber` and `brakes` go from 0 to 1.
+ 
+ **The web.** Only `https://`, only your `hosts`, no redirects. `status` is 0 if there was no answer. A `token` is sent as `Authorization: Bearer`. 60 requests a minute, 4 at a time, 512 KB an answer, 15 seconds.
+-`web.open` and `server.join` work only when the player presses a button or key of yours.
++`server.join` works only when the player presses a button or key of yours. `web.open` also works in the direct response callback of a request started by that press (for browser approval); a later polling response has no such permission.
+ While you build a site, `localhost:8090` works as a host if the game is started with `RCL_PLUGINS_DEV=1` set. `python tools/plugin.py site` is one for `samples/sample-ranked`.
+ 
+ **Limits.** 8 ms a call (50 for `on_load`), half a millisecond a frame on average, 32 MB of memory, 2,000 things drawn a frame, 60 rows, 64 settings of 200 letters.
+ A script that goes over them, or has an error, is switched off with the reason on its page. Nobody else's plugin or game is touched.
+ 
++## API 3 presentation extensions
++
++API 2 packages remain supported. API 3 adds the following generic capabilities;
++the bundled `modern-ui` uses them to port the competitive client.
++
++### Data files
++
++`font.json` supplies real proportional glyph advances for `font.png` and
++`font_extra.png`: `width`, `height`, `cell_aspect`, and exactly 256 `[offset,
++advance]` pairs. Each atlas has 16 columns and eight rows; dimensions must agree
++with the cell aspect. Width is 256–2048, height 128–2048, offset -2–2 and advance
++0–4. Optional `height_scale` (default 1, range .5–4) and `top_offset` (default 0,
++range -1–1) express the cell height and upward offset in line-height units.
++They allow gutters around the ink without changing the font size or baseline.
++Metrics are validated and cleared when the skin is disabled. These two
++atlases use mipmapped coverage filtering for small text; the original console
++font and saved texture settings retain their existing behaviour.
++
++`sound.json`, including inside a preset, accepts `{"bank":"original"}` or
++`{"bank":"silent"}`. This allows a single sound selector to restore original
++sounds or silence them without fake replacement files.
++
++`style.json` optionally adds `subtitle`, `layout` and `screens`. `screens` maps
++menu IDs to layout overrides and requires a base `layout`. Coordinates use
++-1 to 1, with Y upward. Row spacing is independent of text size.
++
++| Layout field | Default | Allowed range |
++| --- | --- | --- |
++| `left`, `top`, `bottom` | -.55, .60, -.545 | -.95–.3, -.5–.8, -.85–.4; bottom below top |
++| `row_gap`, `group_gap` | .078, .04 | .04–.25, 0–.25 |
++| `text_size`, `primary_size` | .078, .11 | .025–.15, .025–.25 |
++| `title_size`, `title_y` | .0936, .7936 | .03–.3, -.4–.9 |
++| `subtitle_size`, `value_column` | .058, .70 | .025–.10, .15–1.2 |
++| `help_x`, `help_y`, `help_size` | -.95, -.64, .043 | -.95–.3, -.95–.8, .025–.10 |
++| `enter_rate`, `focus_rate`, `enter_offset` | 9, 20, .025 | 1–60, 1–60, 0–.1 |
++
++The main menu's first row can be larger. `pause` addresses the in-game main
++menu. Layout menus have horizontal hit bounds, animated focus, a visible Back
++row while scrolling and numeric entry with Enter/apply and Esc/cancel.
++The native server browser opts into the competitive table presentation when a
++layout is installed; the original browser remains the default without one.
++
++Additional `menus.txt` rows use language keys for labels and help:
++
++```text
++corner plug:my-plugin:profile account_label account_help !game
++p my-plugin sound sound_label sound_help default:modern legacy:legacy off:off
++q my-plugin motion motion_label motion_help
++v my-plugin meter_style meter_label meter_help modern:modern legacy:legacy
++```
++
++`corner` supplies the main-menu account action; the plugin paints its icon.
++`p` chooses one of the plugin's preset groups. `q` and `v` edit a Boolean or
++choice in that plugin's own settings. Initialize their values in `on_load`.
++A plugin cannot target another plugin's settings or presets.
++
++### Script additions
++
++| Permission | Functions/data |
++| --- | --- |
++| `hud` | `draw.time()` monotonic seconds, `draw.scale()` physical pixels per logical pixel, `draw.disc(x,y,r,colour,alpha)`, `draw.lines(buffer,width,colour,alpha,sx,sy,ox,oy)`, `draw.ring(cx,cy,radius,dash,gap,width,colour,alpha)`, `draw.image(file,x,y,w,h,alpha,colour)` optional tint |
++| `hud` + `game` | `draw.resource_gauges(rubber_values,brake_values)` draws the original gauges with optional remaining/maximum labels for the watched rider |
++| `game` | `game.watched()` has the same public resource fields as `game.me()`; both add `id, team`. `game.players()` adds stable player `id` and current cycle `life`. `game.teams()` returns authoritative `name, score, colour` |
++| `menu` | `menu.current()` returns `id, item, label, selected` (1-based), `motion` and `corner`; `menu.preset(group)` reads the current choice; `menu.preset(group,name)` applies an existing own preset only after a user press or settings change |
++| `menu` | `menu.heading(text)`, `menu.gap()` during `on_menu`; `menu.go(page)` and `menu.back()` only after a user press |
++| `menu` + `hud` | `menu.canvas()` during `on_menu` selects custom page rendering; `menu.region(row,x,y,w,h)` during `on_frame_menu` registers a positive hit region for an existing 1-based row of the currently open own page |
++| `web` | `web.form(url,fields,callback,token)` posts up to 32 bounded string fields as URL-encoded form data; `web.delete(url,callback,token)` uses DELETE. Same host, HTTPS, size and rate limits as GET/POST |
++| `credentials` | `credentials.get(key)`, `credentials.put(key,value)`, `credentials.remove(key)` access only `Retrocycles/plugins/<own-id>/<key>` in Windows Credential Manager. Keys use the settings-key rules; values are at most 2,000 printable ASCII bytes. A separate permission shown before enabling |
++
++`draw.remember(key)` retains one frame's validated drawing and canvas hit regions.
++`draw.recall(key)` appends them and returns true on a cache hit, false otherwise.
++Both require `hud` and a drawing callback. Keys are at most 80 bytes; one saved
++frame per plugin is allowed, and recalled commands count against the normal
++2,000-command and 60-region frame limits. A changed viewport, menu or selection
++misses the cache. Every non-drawing callback invalidates it, including input,
++settings, page rebuilds and HTTP replies. Use it for static personal pages;
++animated content must change its key when its appearance changes.
++
++`draw.lines` takes whitespace-separated `x1 y1 x2 y2` records in one text
++buffer (at most 192,000 bytes). Coordinates must be finite and within ±32768. Every segment
++still counts toward the 2,000-draw limit; batching only reduces script-call
++overhead. Optional `sx,sy,ox,oy` transform its coordinates (defaults 1,1,0,0).
++Cache unchanging buffers between animation samples. `draw.ring` uses the same
++line budget and geometry checks; dash and gap are distances along its circumference.
++
++Canvas rows keep their native button/input actions and keyboard navigation;
++regions provide spatial navigation, mouse interaction and focus. Render text and
++artwork in `on_frame_menu`, using `menu.current().selected` for focus. An input
++row still uses the host's text editor. Keep regions within the viewport.
++
++Credentials must not be copied into settings, logs, URLs or packages. This API
++does not expose game logins or other applications' records.
++
++Packages allow up to 512 files, still at most 8 MB compressed, 32 MB unpacked and
++32 million decoded image pixels. Call, frame, memory and drawing limits are
++unchanged. The default client presentation is restored when the skin is off.
++
+ ## Servers
+ | What the server sends | |
+ | --- | --- |
+diff --git a/src/browser.rs b/src/browser.rs
+index f9e67ff..76df118 100644
+--- a/src/browser.rs
++++ b/src/browser.rs
+@@ -6,6 +6,8 @@ use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
+ use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
+ use std::time::{Duration, Instant};
+ 
++mod skin;
++
+ const MASTERS: [&str; 4] = ["master1.armagetronad.org:4533", "master2.armagetronad.org:4533", "master3.armagetronad.net:4533", "master4.armagetronad.net:4533"];
+ /// The newest protocol version this client speaks.
+ const OURS: i32 = 18;
+@@ -18,7 +20,7 @@ const AGAIN: Duration = Duration::from_millis(500);
+ const TIMES: u8 = 4;
+ 
+ /// What the threads report.
+-enum News { Line(String), Found(String, u16), Listed, Failed(&'static str), Answer(SocketAddr, f64, Vec<u16>), Silent(SocketAddr) }
++enum News { Line(String), Found(String, u16), Resolved(String, SocketAddr), Listed, Failed(&'static str), Answer(SocketAddr, f64, Vec<u16>), Silent(SocketAddr) }
+ enum Ask { One(SocketAddr), Near(String, u16, u16) }
+ 
+ #[derive(Clone, Default)]
+@@ -57,7 +59,7 @@ fn shelf() -> std::path::PathBuf { std::env::current_exe().unwrap_or_default().w
+ 
+ pub struct Browser {
+     rep: Option<(u32, char, f64, f64)>, pub m: Menu, all: Vec<Server>, show: Vec<usize>, t0: Instant, find: String, key: usize, sorted: f64, last_key: f64, last_refresh: f64, last_poll: f64, want: f32, seen: f64, friends: bool,
+-    lan: Option<(String, u16, u16)>, news: Receiver<News>, ask: Sender<Ask>,
++    navigated: bool, view_aspect: f32, search_forced: bool, ascending: bool, lan: Option<(String, u16, u16)>, news: Receiver<News>, ask: Sender<Ask>,
+     /// still fetching the list: the console has the screen
+     pub loading: bool, found: usize,
+     /// for the console, and a message for the whole screen
+@@ -143,7 +145,7 @@ fn asker(sock: UdpSocket, rx: Receiver<Ask>, tx: Sender<News>) -> Option<()> {
+ impl Browser {
+     pub fn new(cfg: &Cfg, lan: bool) -> Browser {
+         let mut m = Menu::new("browser", "Server Browser".into());
+-        m.below = 0.1; m.sel = 0;
++        m.below = 0.1; m.sel = 0; if skinned() { m.off = 0.0 }
+         let port = |k| cfg.i(k).clamp(1024, 65535) as u16;
+         let ((tx, news), (ask, rx)) = (channel(), channel());
+         if let Ok(s) = UdpSocket::bind("0.0.0.0:0") {
+@@ -152,10 +154,23 @@ impl Browser {
+             std::thread::spawn(move || asker(s, rx, tx));
+         }
+         let near = lan.then(|| (cfg.s("LAN_ADDRESS").to_string(), port("PORT_MIN"), port("PORT_MAX").min(port("PORT_MIN").saturating_add(200))));
+-        let mut b = Browser { rep: None, m, all: vec![], show: vec![], t0: Instant::now(), find: String::new(), key: 3, sorted: -9.0, last_key: 0.0, last_refresh: -9.0, last_poll: -9.0, want: -0.9, seen: 0.0, friends: cfg.b("ENABLE_FRIENDS"), lan: near, news, ask, loading: true, found: 0, lines: vec![], fail: None };
++        let mut b = Browser { rep: None, m, all: vec![], show: vec![], t0: Instant::now(), find: String::new(), key: if skinned() { 2 } else { 3 }, sorted: -9.0, last_key: 0.0, last_refresh: -9.0, last_poll: -9.0, want: -0.9, seen: 0.0, friends: cfg.b("ENABLE_FRIENDS"), navigated: false, view_aspect: 1.0, search_forced: false, ascending: false, lan: near, news, ask, loading: true, found: 0, lines: vec![], fail: None };
+         if lan { b.lines.push(t("network_master_reqlist")); b.call() } else {
+             // those we know are asked while the master is still busy, the best ones first
+             b.all = std::fs::read_to_string(shelf()).unwrap_or_default().lines().filter_map(Server::kept).collect();
++            if skinned() { for i in 1..=10 {
++                let host = cfg.s(&format!("BOOKMARK_{i}_ADDRESS")); let port = cfg.i(&format!("BOOKMARK_{i}_PORT"));
++                if host.is_empty() || !(1..=65535).contains(&port) { continue }
++                let addr = format!("{host}:{port}");
++                if !b.all.iter().any(|s| s.addr == addr) {
++                    let at = addr.parse().ok(); let title = cfg.s(&format!("BOOKMARK_{i}_NAME"));
++                    if at.is_none() {
++                        let tx = tx.clone(); let addr = addr.clone();
++                        std::thread::spawn(move || { if let Some(at) = addr.to_socket_addrs().ok().and_then(|mut a| a.find(|a| a.is_ipv4())) { let _ = tx.send(News::Resolved(addr, at)); } });
++                    }
++                    b.all.push(Server { name: if title.is_empty() { addr.clone() } else { title.into() }, addr, at, ping: 10.0, kept: true, ..Default::default() });
++                }
++            } }
+             b.all.sort_by_key(|s| -s.score);
+             b.ask_all();
+             let own = cfg.s("MASTER_SERVER").to_string();
+@@ -181,9 +196,10 @@ impl Browser {
+             match n {
+                 News::Line(s) => if self.loading { self.lines.push(s) },
+                 News::Found(a, p) => { self.give(&a, p); if !self.loading { self.sorted = -9.0 } }
++                News::Resolved(addr, at) => if let Some(s) = self.all.iter_mut().find(|s| s.addr == addr) { s.at = Some(at); let _ = self.ask.send(Ask::One(at)); },
+                 News::Listed => {
+                     // what the master no longer has goes, unless we like it
+-                    self.all.retain_mut(|s| s.listed || s.bias > 0 && { s.bias -= 10; true });
++                    self.all.retain_mut(|s| s.listed || skinned() && s.kept || s.bias > 0 && { s.bias -= 10; true });
+                     self.save(); self.enter(cfg)
+                 }
+                 News::Failed(w) => if self.loading { self.fail = Some(w); self.enter(cfg) },
+@@ -197,10 +213,10 @@ impl Browser {
+         if self.lan.is_some() && self.now() - self.seen > 10.0 { self.seen = self.now(); self.call() }
+     }
+     /// The list is complete, or there will not be a newer one: the menu opens.
+-    fn enter(&mut self, cfg: &Cfg) { if self.loading { self.loading = false; self.seen = self.now(); self.sort(cfg); self.m.sel = 0 } }
++    fn enter(&mut self, cfg: &Cfg) { if self.loading { self.loading = false; self.seen = self.now(); self.sort(cfg); self.m.sel = if skinned() && !self.search_forced && !self.show.is_empty() { 1 } else { 0 } } }
+     fn save(&self) { if self.lan.is_none() && !cfg!(test) { let _ = std::fs::write(shelf(), self.all.iter().map(|s| s.line() + "\n").collect::<String>()); } }
+     fn sort(&mut self, cfg: &Cfg) {
+-        let keep = self.m.sel.checked_sub(1).and_then(|i| self.show.get(i)).copied();
++        let keep = self.m.sel.checked_sub(1).filter(|_| !skinned() || self.navigated).and_then(|i| self.show.get(i)).copied();
+         self.sorted = self.now();
+         let find = self.find.to_lowercase();
+         let pals: Vec<String> = (1..=10).map(|i| cfg.s(&format!("FRIEND_{i}")).to_string()).filter(|s| !s.is_empty()).collect();
+@@ -208,12 +224,12 @@ impl Browser {
+         let low = |s: &str| if case { s.to_string() } else { s.to_lowercase() };
+         for s in &mut self.all { s.kept = (1..=10).any(|i| { let a = cfg.s(&format!("BOOKMARK_{i}_ADDRESS")); !a.is_empty() && s.addr == format!("{a}:{}", cfg.i(&format!("BOOKMARK_{i}_PORT")).max(1)) }) }
+         let with: Vec<usize> = (0..self.all.len()).filter(|i| { let s = &self.all[*i];
+-            if !find.is_empty() { plain(&s.name).to_lowercase().contains(&find) } else if self.friends && !pals.is_empty() { pals.iter().any(|p| low(&s.names).contains(&low(p))) } else { true } }).collect();
++            if !find.is_empty() { plain(&s.name).to_lowercase().contains(&find) || skinned() && plain(&s.names).to_lowercase().contains(&find) } else if self.friends && !pals.is_empty() { pals.iter().any(|p| low(&s.names).contains(&low(p))) } else { true } }).collect();
+         self.show = if with.is_empty() && find.is_empty() { (0..self.all.len()).collect() } else { with };
+         let a = &self.all;
+-        let key = self.key;
++        let key = self.key; let reverse = skinned() && self.ascending;
+         self.show.sort_by(|x, y| { let (p, q) = (&a[*x], &a[*y]);
+-            match key { 0 => p.dead().cmp(&q.dead()).then_with(|| plain(&p.name).to_lowercase().cmp(&plain(&q.name).to_lowercase())), 1 => p.ping.total_cmp(&q.ping), 2 => q.users.cmp(&p.users), _ => q.score.cmp(&p.score).then(p.dead().cmp(&q.dead())) }.then(p.polling().cmp(&q.polling())) });
++            (if skinned() { q.kept.cmp(&p.kept) } else { std::cmp::Ordering::Equal }).then_with(|| { let order = match key { 0 => p.dead().cmp(&q.dead()).then_with(|| plain(&p.name).to_lowercase().cmp(&plain(&q.name).to_lowercase())), 1 => p.ping.total_cmp(&q.ping), 2 => q.users.cmp(&p.users), _ => q.score.cmp(&p.score).then(p.dead().cmp(&q.dead())) }; if reverse { order.reverse() } else { order } }).then(p.polling().cmp(&q.polling())) });
+         while self.m.items.len() < self.show.len().max(1) + 1 { self.m.add(Kind::Note, String::new(), String::new()) }
+         self.m.items.truncate(self.show.len().max(1) + 1);
+         if let Some(k) = keep.and_then(|k| self.show.iter().position(|i| *i == k)) { self.m.sel = k + 1 }
+@@ -227,7 +243,7 @@ impl Browser {
+     }
+     /// The answer is `connect ADDRESS NAME` or `close`.
+     pub fn key(&mut self, k: u32, c: char, cfg: &mut Cfg) -> Option<String> {
+-        if self.loading { if k == 27 { self.enter(cfg) } return None }
++        if self.loading && !skinned() { if k == 27 { self.enter(cfg) } return None }
+         if k == 0 && self.m.sel == 0 || matches!(k, 8 | 0x21 | 0x22 | 0x25..=0x28 | 0x2E) { self.rep = Some((k, c, self.now() + 0.2, 0.2 * 0.71)) } else if k == 13 || k == 27 { self.rep = None }
+         self.act(k, c, cfg)
+     }
+@@ -235,10 +251,12 @@ impl Browser {
+         self.last_key = self.now();
+         let n = self.m.items.len();
+         let on = self.m.sel.checked_sub(1).and_then(|i| self.show.get(i)).copied();
++        if skinned() && matches!(k, 0x26 | 0x28 | 0x21 | 0x22 | 0x23) { self.navigated = true; }
++        if skinned() && (k == 0xBF || c == '/' && self.m.sel != 0) { self.search_forced = true; self.m.sel = 0; self.m.cur = self.find.chars().count(); return None }
+         let mut find: Vec<char> = self.find.chars().collect();
+         let text = self.m.sel == 0;
+         match k {
+-            27 if text && !find.is_empty() => { self.find.clear(); self.m.cur = 0; self.sort(cfg) }
++            27 if text && !find.is_empty() => { self.find.clear(); self.m.cur = 0; if skinned() { self.reset_list() } self.sort(cfg) }
+             27 => return Some("close".into()),
+             0x26 => self.m.sel = self.m.sel.saturating_sub(1),
+             0x28 => self.m.sel = (self.m.sel + 1).min(n - 1),
+@@ -246,13 +264,13 @@ impl Browser {
+             0x22 => self.m.sel = (self.m.sel + 10).min(n - 1),
+             0x25 if text && !find.is_empty() => self.m.cur = self.m.cur.saturating_sub(1),
+             0x27 if text && !find.is_empty() => self.m.cur = (self.m.cur + 1).min(find.len()),
+-            0x25 | 0x27 => { self.key = (self.key + if k == 0x25 { 3 } else { 1 }) % 4; self.sort(cfg) }
++            0x25 | 0x27 => { let count = if skinned() { 3 } else { 4 }; self.key = (self.key + if k == 0x25 { count - 1 } else { 1 }) % count; if skinned() { self.reset_list() } self.sort(cfg) }
+             0x24 => self.m.sel = 0,
+             0x23 => self.m.sel = n - 1,
+             13 => return on.map(|i| format!("connect {} {}", self.all[i].addr, self.all[i].name)),
+-            8 if text => if self.m.cur > 0 { self.m.cur -= 1; find.remove(self.m.cur); self.find = find.iter().collect(); self.sort(cfg) },
+-            0x2E if text => if self.m.cur < find.len() { find.remove(self.m.cur); self.find = find.iter().collect(); self.sort(cfg) },
+-            _ if text => if c >= ' ' && (c as u32) < 256 && find.len() < 64 { find.insert(self.m.cur, c); self.m.cur += 1; self.find = find.iter().collect(); self.sort(cfg) },
++            8 if text => if self.m.cur > 0 { self.m.cur -= 1; find.remove(self.m.cur); self.find = find.iter().collect(); if skinned() { self.reset_list() } self.sort(cfg) },
++            0x2E if text => if self.m.cur < find.len() { find.remove(self.m.cur); self.find = find.iter().collect(); if skinned() { self.reset_list() } self.sort(cfg) },
++            _ if text => if c >= ' ' && (c as u32) < 256 && find.len() < 64 { find.insert(self.m.cur, c); self.m.cur += 1; self.find = find.iter().collect(); if skinned() { self.reset_list() } self.sort(cfg) },
+             0x52 => if self.now() - self.last_refresh > 2.0 { self.last_refresh = self.now(); self.ask_all(); self.call() },
+             0x4D => { self.friends = !self.friends; self.sort(cfg) }
+             _ => if let Some(s) = on.and_then(|i| self.all.get_mut(i)) { match c {
+@@ -271,6 +289,7 @@ impl Browser {
+         None
+     }
+     pub fn draw(&mut self, r: &mut Renderer, clock: f64, ts: f32, frame: u32) {
++        if skinned() { return self.draw_skin(r, frame) }
+         let bottom = (self.m.below - 1.0 - if self.m.below - 1.0 > self.want { ts } else { 0.0 }).max(self.want);
+         self.m.below = bottom + 1.0;
+         self.m.scroll(ts);
+@@ -342,6 +361,33 @@ fn row(r: &mut Renderer, y: f32, c: C4, name: &str, score: &str, users: &str, pi
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++    #[test] fn competitive_browser_keeps_favourites_and_resets_search_and_sort() {
++        struct Skin;
++        impl Drop for Skin { fn drop(&mut self) { dress(&Default::default()); } }
++        let _skin = Skin; dress(&crate::plug::pack::style(include_bytes!("../plugins/modern-ui/style.json")).unwrap());
++        let mut cfg = Cfg::new();
++        cfg.set("BOOKMARK_1_ADDRESS", "127.0.0.1"); cfg.set("BOOKMARK_1_PORT", "4534");
++        let mut b = Browser::new(&cfg, true);
++        b.all = (1..=20).map(|i| Server { addr: format!("127.0.0.{i}:4534"), name: format!("server {i}"), names: if i == 5 { "Ellis\nOther".into() } else { String::new() }, users: i, known: true, ..Default::default() }).collect();
++        b.enter(&cfg);
++        assert_eq!(b.show[0], 0, "favourites precede the busiest server"); assert_eq!(b.m.sel, 1);
++        b.key(0x28, '\0', &mut cfg); let selected = b.show[b.m.sel-1];
++        b.all[10].users = 99; b.sort(&cfg);
++        assert_eq!(b.show[b.m.sel-1], selected, "discovery preserves deliberate navigation");
++        b.m.off = 5.0;
++        b.click(0x201, 0.71, 0.535, &mut cfg);
++        assert_eq!((b.key,b.m.sel,b.m.off,b.navigated), (1,1,0.0,false));
++        b.click(0x201, 0.71, 0.535, &mut cfg); assert!(b.ascending); assert_eq!(b.show[0], 0);
++        b.key(0xBF, '/', &mut cfg);
++        for c in "ellis".chars() { b.key(0, c, &mut cfg); }
++        assert_eq!(b.show, vec![4]); assert_eq!((b.m.sel,b.m.off), (0,0.0));
++        assert!(!b.point(-0.5, 0.445), "hover leaves explicit search focus intact");
++        assert_eq!(b.click(0x201, -0.5, 0.445, &mut cfg), Some("connect 127.0.0.5:4534 server 5".into()));
++        b.click(0x201, 0.85, 0.65, &mut cfg); assert_eq!((b.find.as_str(),b.m.cur,b.show.len()), ("",0,20));
++        b.view_aspect = 0.75;
++        assert_eq!(b.click(0x201, -0.8*0.75, -0.91, &mut cfg), Some("close".into()));
++        assert_eq!(b.click(0x201, 0.99, 0.445, &mut cfg), None);
++    }
+     #[test] fn a_server_answer_is_read_and_rated() {
+         let mut d = vec![];
+         put_int(&mut d, 4534); put_str(&mut d, "");
+diff --git a/src/browser/skin.rs b/src/browser/skin.rs
+new file mode 100644
+index 0000000..ebeed05
+--- /dev/null
++++ b/src/browser/skin.rs
+@@ -0,0 +1,119 @@
++//! Competitive browser presentation, enabled only by an installed menu layout.
++use super::*;
++
++const TOP: f32 = 0.445;
++const GAP: f32 = 0.078;
++const BOTTOM: f32 = -0.61;
++const VISIBLE: usize = 14;
++
++impl Browser {
++    fn skin_first(&self) -> usize { self.m.off.max(0.0) as usize }
++    fn skin_scroll(&mut self) {
++        let first = self.skin_first();
++        if self.m.sel > 0 {
++            let row = self.m.sel - 1;
++            self.m.off = if row < first { row as f32 } else if row >= first + VISIBLE { (row + 1 - VISIBLE) as f32 } else { first as f32 };
++        }
++        self.m.off = self.m.off.min(self.show.len().saturating_sub(VISIBLE) as f32);
++    }
++    fn skin_row(&self, x: f32, y: f32) -> Option<usize> {
++        if !(-0.94..=0.92).contains(&x) || !(BOTTOM..=TOP + GAP * 0.45).contains(&y) { return None }
++        let row = ((TOP - y) / GAP).round() as usize + self.skin_first();
++        (row < self.show.len()).then_some(row + 1)
++    }
++    pub fn point(&mut self, x: f32, y: f32) -> bool {
++        if !skinned() || self.m.sel == 0 { return false }
++        let x = x / self.view_aspect;
++        let old = self.m.sel;
++        if let Some(row) = self.skin_row(x, y) { self.m.sel = row; self.navigated = true; }
++        old != self.m.sel
++    }
++    /// A star changes a bookmark, never joins; clicking search explicitly takes text focus.
++    pub fn click(&mut self, button: u16, x: f32, y: f32, cfg: &mut Cfg) -> Option<String> {
++        if !skinned() { return self.key(match button { 0x201 => 13, 0x203 => 27, 0x204 => 0x26, 0x205 => 0x28, _ => 0 }, '\0', cfg) }
++        let x = x / self.view_aspect;
++        if button == 0x203 { return Some("close".into()) }
++        if button == 0x204 || button == 0x205 {
++            self.navigated = true;
++            let focused = self.m.sel == 0;
++            if focused { self.m.off = (self.m.off + if button == 0x204 { -3.0 } else { 3.0 }).max(0.0).min(self.show.len().saturating_sub(VISIBLE) as f32); }
++            else { return self.key(if button == 0x204 { 0x26 } else { 0x28 }, '\0', cfg) }
++            return None
++        }
++        if button != 0x201 { return None }
++        if (-0.925..0.925).contains(&x) && (0.61..0.70).contains(&y) { if x > 0.82 { self.find.clear(); self.reset_list(); self.sort(cfg); } self.search_forced = true; self.m.sel = 0; self.m.cur = self.find.chars().count(); return None }
++        if (-0.90..-0.70).contains(&x) && (-0.96..-0.87).contains(&y) { return Some("close".into()) }
++        if (0.62..0.92).contains(&x) && (-0.96..-0.87).contains(&y) { self.refresh(); return None }
++        if (0.49..0.57).contains(&y) {
++            let key = if x > 0.68 { 1 } else if x > 0.38 { 2 } else { 0 };
++            self.ascending = if self.key == key { !self.ascending } else { false }; self.key = key;
++            self.reset_list(); self.sort(cfg); return None
++        }
++        if let Some(row) = self.skin_row(x, y) {
++            self.m.sel = row; self.navigated = true;
++            if x < -0.84 { self.act(0, 'b', cfg); return None }
++            return self.key(13, '\0', cfg)
++        }
++        None
++    }
++    pub(super) fn reset_list(&mut self) { self.m.off = 0.0; self.navigated = false; if self.m.sel != 0 { self.m.sel = 1 } }
++    fn refresh(&mut self) { if self.now() - self.last_refresh > 2.0 { self.last_refresh = self.now(); self.ask_all(); self.call(); } }
++    pub(super) fn draw_skin(&mut self, r: &mut Renderer, frame: u32) {
++        self.skin_scroll(); self.view_aspect = aspect_w(r.size);
++        let a = self.view_aspect; let d = dressed(); let ink = d.text;
++        let muted = [0.57,0.64,0.76]; let accent = [0.89,1.0,0.22];
++        let line = [0.16,0.20,0.29,1.0];
++        r.rect(-1.0,-1.0,1.0,1.0,[0.016,0.020,0.024,1.0]);
++        text(r,a,-0.90,0.855,0.078,"server browser",1.8,ink);
++        let count = if self.find.is_empty() { format!("{} {}",self.show.len(),if self.show.len()==1 {"server"} else {"servers"}) } else { format!("{} of {} servers",self.show.len(),self.all.len()) };
++        text(r,a,-0.90,0.765,0.034,&count,1.8,muted);
++        r.rect(-0.925*a,0.61,0.925*a,0.70,[0.035,0.045,0.075,1.0]);
++        let c = if self.m.sel==0 { accent } else { [0.16,0.20,0.29] };
++        r.rect(-0.925*a,0.61,0.925*a,0.613,[c[0],c[1],c[2],1.0]);
++        let shown = if self.find.is_empty() { "search servers or players" } else { &self.find };
++        text(r,a,-0.89,0.655,0.038,shown,1.56,if self.find.is_empty() {muted} else {ink});
++        if self.m.sel==0 && frame&32==0 {
++            let before: String=self.find.chars().take(self.m.cur).collect();
++            let cursor=(-0.89*a + cells(&before)*0.038*0.5*r.size.1 as f32/r.size.0 as f32).min(0.72*a);
++            r.rect(cursor,0.638,cursor+2.0/r.size.0 as f32,0.675,[accent[0],accent[1],accent[2],1.0]);
++        }
++        text(r,a,0.85,0.655,0.030,if self.find.is_empty() {"/"} else {"x"},0.05,muted);
++        for (x,name,key) in [(-0.80,"server",0),(0.43,"users",2),(0.71,"ping",1)] {
++            text(r,a,x,0.535,0.031,name,0.15,if self.key==key {accent} else {muted});
++            if self.key==key {
++                let (cx,cy,dy)=((x+0.153)*a,0.535,if (key==2)==self.ascending {0.006} else {-0.006});
++                r.flat(T::None); r.tri([[cx-0.006*a,cy-dy,0.0,0.0,0.0],[cx+0.006*a,cy-dy,0.0,0.0,0.0],[cx,cy+dy,0.0,0.0,0.0]],[[accent[0],accent[1],accent[2],1.0];3]);
++            }
++        }
++        r.rect(-0.925*a,0.49,0.925*a,0.492,line);
++        for (row,index) in self.show.iter().enumerate().skip(self.skin_first()).take(VISIBLE) {
++            let s=&self.all[*index]; let y=TOP-(row-self.skin_first()) as f32*GAP; let on=self.m.sel==row+1;
++            if on { r.rect(-0.925*a,y-0.039,0.925*a,y+0.039,[0.04,0.05,0.065,1.0]); r.rect(-0.925*a,y-0.039,-0.925*a+1.0/r.size.0 as f32,y+0.039,[0.65,0.72,0.83,0.8]); }
++            let color=if s.kept {accent} else {muted}; let color=[color[0],color[1],color[2],1.0];
++            r.flat(T::None);
++            let (cx,dy)=(-0.875*a,0.014); let dx=dy*r.size.1 as f32/r.size.0 as f32;
++            for i in 0..10 { let point=|i:usize| { let angle=std::f32::consts::TAU*i as f32/10.0+std::f32::consts::FRAC_PI_2; let k=if i%2==0 {1.0} else {0.4}; [cx+angle.cos()*dx*k,y+angle.sin()*dy*k,0.0] }; r.line(point(i),point(i+1),color,color,false); }
++            let h=crate::menu::text_height().min(0.055);
++            text(r,a,-0.80,y,h,&s.name,1.16,ink);
++            text(r,a,0.43,y,h,&if s.known && !s.dead() {format!("{}/{}",s.users,s.most)} else {"-".into()},0.23,ink);
++            text(r,a,0.71,y,h,&if s.known && !s.dead() {format!("{} ms",(s.ping*1000.0) as u32)} else {"-".into()},0.21,ink);
++        }
++        if self.show.is_empty() { text(r,a,-0.8,TOP,0.05,if self.loading {"finding servers..."} else {"no matching servers"},1.6,muted); }
++        r.rect(-0.925*a,-0.68,0.925*a,-0.678,line);
++        if let Some(s)=self.m.sel.checked_sub(1).and_then(|i|self.show.get(i)).map(|i|&self.all[*i]) {
++            let names=s.names.lines().filter(|s|!s.is_empty()).collect::<Vec<_>>().join(", ");
++            text(r,a,-0.9,-0.735,0.031,&format!("players  /  {}",if names.is_empty() {"no one playing yet"} else {&names}),1.8,muted);
++            let mut details=if s.polling() {"checking connection"} else if s.dead() {"unreachable"} else if s.users>=s.most {"server full"} else {""}.to_string();
++            for value in [&s.release,&s.options] { if !value.is_empty() { if !details.is_empty() {details+="  /  ";} details+=value; } }
++            text(r,a,-0.9,-0.795,0.029,&details,1.8,muted); text(r,a,-0.9,-0.85,0.027,&s.url,1.8,muted);
++        } else { text(r,a,-0.9,-0.735,0.031,if self.find.is_empty() {"refresh to check for available servers"} else {"try another search or clear the field"},1.8,muted); }
++        text(r,a,-0.9,-0.91,0.045,"back",0.25,muted); text(r,a,0.64,-0.91,0.045,"refresh",0.28,muted);
++        text(r,a,-0.44,-0.91,0.028,"click to join / scroll to browse",1.0,muted);
++    }
++}
++fn text(r:&mut Renderer,a:f32,x:f32,y:f32,h:f32,s:&str,room:f32,color:[f32;3]) {
++    let mut value=s.to_string();
++    let width=|s:&str| cells(&plain(s))*h*0.5*r.size.1 as f32/r.size.0 as f32;
++    if width(&value)>room*a { while !value.is_empty() && width(&(value.clone()+"..."))>room*a {value.pop();} value+="..."; }
++    r.text(x*a,y,h*0.5*r.size.1 as f32/r.size.0 as f32,h,&value,-1,[color[0],color[1],color[2],1.0],None,Codes::Use);
++}
+diff --git a/src/hud.rs b/src/hud.rs
+index e43b3f9..214bb08 100644
+--- a/src/hud.rs
++++ b/src/hud.rs
+@@ -4,7 +4,7 @@ use std::f64::consts::PI;
+ 
+ /// One line of the score table.
+ #[derive(Clone, Default)]
+-pub struct Row { pub name: String, pub color: [f32; 3], pub alive: bool, pub score: i32, pub ping: f64, pub team: u16, pub chat: bool, pub active: bool, pub me: bool }
++pub struct Row { pub id: u16, pub name: String, pub color: [f32; 3], pub alive: bool, pub score: i32, pub ping: f64, pub team: u16, pub chat: bool, pub active: bool, pub me: bool }
+ #[derive(Clone, Default)]
+ pub struct TeamRow { pub id: u16, pub name: String, pub color: [f32; 3], pub score: i32 }
+ 
+@@ -115,6 +115,16 @@ impl Renderer {
+         if y >= size * 0.24 { self.label(lx - x * 1.45 * size, ly + y * 1.35 * size, size, &format!("0xccffff{v:.1}"), 0.12) }
+         self.label(lx - 0.15 * size * (title.len() as f64 - 0.5) / 2.0, ly, size, &format!("0xff3333{title}"), 0.12);
+     }
++    pub fn resource_gauge(&mut self, value: f64, maximum: f64, at: (f64, f64, f64), brake: bool, exact: bool) {
++        self.gauge(value, maximum, at, if brake { " Brakes" } else { " Rubber Used" }, [0.5,0.5,1.0,1.0]);
++        if exact {
++            let remaining = if brake { value } else { maximum-value };
++            let (w,h) = self.port();
++            let x = (at.0+at.2) as f32*w; let y = ((at.1+at.2+0.055) as f32+1.0)*h-1.0;
++            let s = format!("{} / {} left", number(remaining.clamp(0.0,maximum)), number(maximum));
++            self.text(x,y,0.0175*self.size.1 as f32/self.size.0 as f32,0.035,&s,1,WHITE,None,Codes::Use);
++        }
++    }
+     pub fn hud(&mut self, h: &mut Hud) {
+         let (k, cfg) = (h.look, h.look.cfg);
+         let at = |n: &str| (cfg.f(&format!("{n}_LOCX")), cfg.f(&format!("{n}_LOCY")), cfg.f(&format!("{n}_SIZE")));
+diff --git a/src/main.rs b/src/main.rs
+index b8ea72b..2799f84 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -27,9 +27,9 @@ impl Game {
+     fn rows(&self) -> (Vec<Row>, Vec<TeamRow>) {
+         let part = |c: [u16; 3]| c.map(|x| (x as f32 / 15.0).min(1.0));
+         let (mut r, t): (Vec<Row>, Vec<TeamRow>) = match self {
+-            Game::L(l) => (l.players.iter().enumerate().map(|(i, p)| Row { name: p.name.clone(), color: part(p.color), alive: l.world.cyc[i].alive, score: p.score, ping: 0.0, team: p.team, chat: false, active: true, me: i == local::ME }).collect(),
++            Game::L(l) => (l.players.iter().enumerate().map(|(i, p)| Row { id: i as u16 + 1, name: p.name.clone(), color: part(p.color), alive: l.world.cyc[i].alive, score: p.score, ping: 0.0, team: p.team, chat: false, active: true, me: i == local::ME }).collect(),
+                 l.teams.iter().map(|t| TeamRow { id: t.id, name: t.name.clone(), color: part(t.color), score: t.score }).collect()),
+-            Game::N(c) => (c.players.iter().map(|(id, p)| Row { name: p.name.clone(), color: part(p.rgb), alive: c.world.cyc.iter().any(|q| q.player == *id && q.alive), score: p.score, ping: p.ping, team: p.team, chat: p.chat, active: !p.gone, me: *id == c.my_player }).collect(),
++            Game::N(c) => (c.players.iter().map(|(id, p)| Row { id: *id, name: p.name.clone(), color: part(p.rgb), alive: c.world.cyc.iter().any(|q| q.player == *id && q.alive), score: p.score, ping: p.ping, team: p.team, chat: p.chat, active: !p.gone, me: *id == c.my_player }).collect(),
+                 c.teams.iter().map(|(id, t)| TeamRow { id: *id, name: t.name.clone(), color: part(t.rgb), score: t.score }).collect()),
+         };
+         r.sort_by_key(|r| -r.score);
+@@ -121,6 +121,18 @@ fn run(server: Option<String>, shot: Option<(String, f64)>, menu: bool, bench: O
+         if done {
+             write_bmp(&shot.unwrap().0, ww, hh, &px).map_err(|e| e.to_string())?;
+             println!("{frames} frames in {:.2}s, {:.0} per second", start.elapsed().as_secs_f32(), frames as f32 / start.elapsed().as_secs_f32());
++            println!("capture screen {} scores={}", if a.browser.is_some() { "browser" } else { a.ui.stack.last().map_or("game", |m| m.id.as_str()) }, a.scores);
++            for p in a.plug.all.iter().filter(|p| p.on) {
++                // Report state, never script errors, settings or account data.
++                let state = if p.running { "running" } else { match p.why.as_str() {
++                    "it took more than half a millisecond a frame" => "frame-budget",
++                    "it ran for too long" => "call-budget",
++                    "it used more than 32 MB of memory" => "memory-budget",
++                    _ => "unavailable",
++                } };
++                println!("capture plugin {} {state}", p.host.info.id);
++                if !p.failed_hook.is_empty() { println!("capture failed hook {}", p.failed_hook); }
++            }
+             if let Some(g) = &a.game { if let Some(c) = g.me().and_then(|i| g.world().cyc.get(i)) { println!("turns {} heading {:?} braking {} alive {} binds {}", c.turns - 1, (c.dir.x as i32, c.dir.y as i32), c.braking, c.alive, a.cfg.binds.len()) } }
+             if let Some(Game::N(c)) = &mut a.game { println!("{:?} {:?}", c.phase, c.stats); c.quit() }
+             break;
+@@ -388,7 +400,7 @@ impl App {
+             In::Close => self.quit = true,
+             // the original's way out, from anywhere
+             In::Key(27, _, true) if win::shift() => self.quit = true,
+-            In::Mouse(x, y) => { self.plug_at.mouse = (x, y); if self.ui.held { if let Out::Set(k) = self.ui.slide(x, &mut self.cfg) { self.changed(&k) } } else if self.browser.is_none() { let n = self.ui.at(); self.ui.point(y, &self.cfg); if n != self.ui.at() { audio::menu(0) } } }
++            In::Mouse(x, y) => { self.plug_at.mouse = (x, y); if self.ui.held { if let Out::Set(k) = self.ui.slide(x, &mut self.cfg) { self.changed(&k) } } else if let Some(b) = &mut self.browser { if b.point(x, y) { audio::menu(0) } } else { let n = self.ui.at(); self.ui.point(x, y, &self.cfg); if n != self.ui.at() { audio::menu(0) } } }
+             In::Key(0, 0x201, down) if self.browser.is_none() && (!down && self.ui.held || down && self.ui.open() && self.ui.grab.is_none() && self.ui.grips(self.plug_at.mouse.0, self.plug_at.mouse.1)) => { self.ui.held = down; if down { if let Out::Set(k) = self.ui.slide(self.plug_at.mouse.0, &mut self.cfg) { self.changed(&k) } } }
+             // on the way into a server it stops the attempt
+             In::Key(27, _, true) if matches!(&self.game, Some(Game::N(c)) if !c.seen()) => { self.con.print(&t("network_login_failed_abort"), self.clock); self.leave() }
+@@ -396,7 +408,11 @@ impl App {
+             In::Blur => { self.away = true; self.let_go(); self.ui.up(); if let Some(b) = &mut self.browser { b.up() } }
+             In::Key(_, _, true) if self.title == Some(None) => { self.title = Some(Some(self.clock)); self.eat = true }
+             In::Char(c) => if self.ui.open() && !c.is_control() { self.menu_key(0, c, 0) },
+-            In::Key(0, code @ 0x201..=0x205, down) if self.ui.open() && self.ui.grab.is_none() && menu::dressed().mouse => { let k = if self.browser.is_some() { [13, 0, 27, 0x26, 0x28][code as usize - 0x201] } else { self.ui.click(code, self.plug_at.mouse.1) }; if down && k != 0 { self.menu_key(k, '\0', 0) } self.ui.up(); if let Some(b) = &mut self.browser { b.up() } }
++            In::Key(0, code @ 0x201..=0x205, down) if self.browser.is_some() && menu::skinned() => {
++                if down { let result = self.browser.as_mut().unwrap().click(code, self.plug_at.mouse.0, self.plug_at.mouse.1, &mut self.cfg); if let Some(a) = result { self.browser_action(&a) } }
++                if let Some(b) = &mut self.browser { b.up() }
++            }
++            In::Key(0, code @ 0x201..=0x205, down) if self.ui.open() && self.ui.grab.is_none() && menu::dressed().mouse => { let k = if self.browser.is_some() { [13, 0, 27, 0x26, 0x28][code as usize - 0x201] } else { self.ui.click(code, self.plug_at.mouse.0, self.plug_at.mouse.1) }; if down && k != 0 { self.menu_key(k, '\0', 0) } self.ui.up(); if let Some(b) = &mut self.browser { b.up() } }
+             // the letter that follows is what counts; the key alone would be taken for Enter
+             In::Key(32, _, true) if self.ui.open() && self.browser.is_none() && self.ui.writes() => {}
+             In::Key(k, code, down) if self.ui.open() => if down { self.menu_key(k, '\0', code) } else { self.ui.up(); if let Some(b) = &mut self.browser { b.up() } },
+@@ -404,6 +420,10 @@ impl App {
+             In::Key(k, code, down) => match self.cfg.binds.iter().find(|b| b.0 == code).map(|b| b.1.clone()) { Some(a) => self.bound(&a, down), None => if k == 27 && down { self.bound("INGAME_MENU", true) } },
+         }
+     }
++    fn browser_action(&mut self, action: &str) {
++        if action == "close" { self.browser = None }
++        else if let Some((address, name)) = action.strip_prefix("connect ").and_then(|s| s.split_once(' ')) { self.join(address, name) }
++    }
+     fn menu_key(&mut self, k: u32, c: char, scan: u16) {
+         if let Some(b) = self.browser.as_mut().filter(|_| self.ui.page.is_none()) {
+             match b.key(k, c, &mut self.cfg) {
+@@ -655,7 +675,7 @@ impl App {
+     fn draw(&mut self, r: &mut Renderer, ww: i32, hh: i32, shot: bool, dt: f64) -> Vec<u8> {
+         r.size = (ww, hh); self.size = r.size;
+         self.plug.frame();
+-        if self.plug.relook { self.plug_look(r) }
++        if self.plug.relook { self.plug_look(r); if menu::skinned() && self.title == Some(None) { self.title = None; } }
+         let c = &self.cfg;
+         r.ink = false;
+         // over a plugin's pale ground what has no band behind it is written dark
+@@ -668,11 +688,12 @@ impl App {
+         match &self.game {
+             None => {
+                 // while a list is fetched there is only the console
+-                let busy = self.browser.as_ref().is_some_and(|b| b.loading) && self.ui.page.is_none();
+-                if !busy { let q = |k| c.f(k) as f32; backdrop(r, clock, [q("FLOOR_RED"), q("FLOOR_GREEN"), q("FLOOR_BLUE"), 1.0], &mut m) }
++                let busy = self.browser.as_ref().is_some_and(|b| b.loading) && self.ui.page.is_none() && !menu::skinned();
++                if !busy && !menu::skinned() { let q = |k| c.f(k) as f32; backdrop(r, clock, [q("FLOOR_RED"), q("FLOOR_GREEN"), q("FLOOR_BLUE"), 1.0], &mut m) }
++                if !busy && self.plug.live && self.browser.is_some() { plug_draw(&mut self.plug, r, &mut self.ui, c"on_frame_menu") }
+                 if busy { self.con.draw(r, &self.cfg, clock, 100, true) }
+                 else if let Some(b) = self.browser.as_mut().filter(|_| self.ui.page.is_none()) { r.ink = ink; b.draw(r, clock, dt as f32, self.ui.frame); r.ink = false; self.ui.frame = self.ui.frame.wrapping_add(1) }
+-                else if self.title != Some(None) { if self.plug.live { plug_draw(&mut self.plug, r, c"on_frame_menu") } self.ui.draw(r, &self.cfg, clock, dt as f32) }
++                else if self.title != Some(None) { if self.plug.live { plug_draw(&mut self.plug, r, &mut self.ui, c"on_frame_menu") } self.ui.draw(r, &self.cfg, clock, dt as f32) }
+                 if let Some(t0) = self.title {
+                     let a = t0.map_or(1.0, |t| 1.0 - (clock - t) as f32);
+                     if a <= 0.0 { self.title = None } else { title(r, a) }
+@@ -697,14 +718,14 @@ impl App {
+                     self.con.draw(r, &self.cfg, clock, height, self.ui.typing() || online);
+                     if menu { r.rect(-1.0, -1.0, 1.0, 1.0, [0.0, 0.0, 0.0, self.dark]) }
+                     r.ink = ink; r.hud(&mut Hud { menu, look: &look, rows: &self.rows.0, fps: self.fps, zones, typing: self.ui.typing(), taken: self.plug.replaces("hud"), fastest: &mut self.fastest }); r.ink = false;
+-                    if self.plug.live && !menu { plug_draw(&mut self.plug, r, c"on_frame_hud") }
++                    if self.plug.live && !menu { plug_draw(&mut self.plug, r, &mut self.ui, c"on_frame_hud") }
+                     if self.scores && !menu && !self.plug.replaces("scores") { r.ink = ink; r.scores(&self.rows.0, &self.rows.1); r.ink = false }
+                 } else {
+                     // between rounds there is nothing but the console, in its full height
+                     self.con.draw(r, &self.cfg, clock, 100, true);
+                     if menu { r.rect(-1.0, -1.0, 1.0, 1.0, [0.0, 0.0, 0.0, self.dark]) }
+                 }
+-                if menu && self.plug.live { plug_draw(&mut self.plug, r, c"on_frame_menu") }
++                if menu && self.plug.live { plug_draw(&mut self.plug, r, &mut self.ui, c"on_frame_menu") }
+                 self.ui.draw(r, &self.cfg, clock, dt as f32);
+             }
+         }
+diff --git a/src/menu.rs b/src/menu.rs
+index fa4e6ee..f3e58c6 100644
+--- a/src/menu.rs
++++ b/src/menu.rs
+@@ -1,15 +1,20 @@
+ //! The original menus: their contents are in menus.txt, this draws them and handles their keys.
+ use crate::{binds, cfg::*, math::v2, render::*, text::*};
+ 
++mod skin;
++pub use skin::enabled as skinned;
++pub fn text_height() -> f32 { skin::layout("").map_or(0.11, |l| l.text_size) }
++
+ const TABLE: &str = include_str!("menus.txt");
+ const TH: f32 = 0.11;
+ /// What plugins change: menus in place of those of the same name, colours, and a mouse that works in here.
+ #[derive(Clone, Copy)]
+-pub struct Dress { title: C4, text: [f32; 3], on: [f32; 3], help: [f32; 3], arrows: [f32; 3], pub mouse: bool, panel: Option<[f32; 3]>, bar: Option<[f32; 3]>, left: bool, rows: f32, mark: Option<[f32; 3]>, lower: bool, pub sliders: bool, heading: f32, edge: f32 }
++pub struct Dress { title: C4, pub text: [f32; 3], on: [f32; 3], help: [f32; 3], arrows: [f32; 3], pub mouse: bool, panel: Option<[f32; 3]>, bar: Option<[f32; 3]>, left: bool, rows: f32, mark: Option<[f32; 3]>, lower: bool, pub sliders: bool, heading: f32, edge: f32 }
+ const PLAIN: Dress = Dress { title: WHITE, text: [1.0; 3], on: [0.8, 0.3, 0.3], help: [1.0; 3], arrows: [1.0, 0.2, 0.2], mouse: false, panel: None, bar: None, left: false, rows: 1.0, mark: None, lower: false, sliders: false, heading: 1.0, edge: 0.06 };
+ thread_local! { static LAID: std::cell::RefCell<std::rc::Rc<str>> = std::cell::RefCell::new(TABLE.into()); static DRESS: std::cell::Cell<Dress> = const { std::cell::Cell::new(PLAIN) }; }
+ pub fn dressed() -> Dress { DRESS.with(|d| d.get()) }
+ pub fn dress(s: &crate::plug::pack::Style) {
++    skin::install(s);
+     let mut d = PLAIN;
+     for (k, c) in &s.colors { match &**k { "title" => d.title = [c[0], c[1], c[2], 1.0], "text" => d.text = *c, "selected" => d.on = *c, "help" => d.help = *c, "panel" => d.panel = Some(*c), "bar" => d.bar = Some(*c), "mark" => d.mark = Some(*c), _ => d.arrows = *c } }
+     d.mouse = s.mouse == Some(true); d.left = s.left == Some(true); d.rows = s.rows.unwrap_or(1.0);
+@@ -36,14 +41,14 @@ impl Kind {
+     pub fn name(&self) -> &str { match self { Kind::Sub(k) | Kind::Do(k) | Kind::Toggle(k) | Kind::Pick(k, _) | Kind::Num(k, ..) | Kind::Color(k) | Kind::Text(k, ..) | Kind::Key(k) => k, Kind::Exit => "exit", Kind::Note => "" } }
+ }
+ pub struct Item { pub kind: Kind, pub text: String, pub help: String, pub gap: bool }
+-pub struct Menu { pub id: String, pub title: String, pub items: Vec<Item>, pub sel: usize, pub off: f32, pub cur: usize, pub center: f32, pub below: f32, home: bool }
++pub struct Menu { pub id: String, pub title: String, pub items: Vec<Item>, pub sel: usize, pub off: f32, pub cur: usize, pub center: f32, pub below: f32, home: bool, entered: Option<f64>, focus: Option<f32>, pub hits: Vec<(usize, [f32; 4])>, pub canvas: bool, pub corner_focus: bool, corner: Option<String>, corner_hit: [f32; 4] }
+ /// A page of text that any key closes.
+ pub struct Page { pub title: String, pub text: String, pub from: usize }
+ 
+ 
+ #[derive(Default)]
+ pub struct Ui {
+-    pub stack: Vec<Menu>, pub page: Option<Page>, pub grab: Option<String>, rep: Option<(u32, char, f64, f64)>, rail: (f32, f32), pub held: bool, pub frame: u32, pub game: bool, pub net: bool,
++    pub stack: Vec<Menu>, pub page: Option<Page>, pub grab: Option<String>, rep: Option<(u32, char, f64, f64)>, rail: (f32, f32), pub held: bool, number: Option<(String, String)>, pub frame: u32, pub game: bool, pub net: bool,
+ }
+ /// What the program has to do after a key.
+ #[derive(PartialEq, Debug)]
+@@ -51,7 +56,7 @@ pub enum Out { None, Closed, Set(String), Do(String) }
+ 
+ fn both(k: &str) -> String { t(k) }
+ impl Menu {
+-    pub fn new(id: &str, title: String) -> Menu { Menu { id: id.into(), title, items: vec![], sel: 0, off: 0.7, cur: 0, center: 0.0, below: 0.4, home: false } }
++    pub fn new(id: &str, title: String) -> Menu { Menu { id: id.into(), title, items: vec![], sel: 0, off: 0.7, cur: 0, center: 0.0, below: 0.4, home: false, entered: None, focus: None, hits: vec![], canvas: false, corner_focus: false, corner: None, corner_hit: [0.0; 4] } }
+     pub fn add(&mut self, kind: Kind, text: String, help: String) { self.items.push(Item { kind, text, help, gap: false }) }
+     pub fn build(id: &str, cfg: &Cfg, game: bool, net: bool) -> Menu {
+         let name = cfg.s("PLAYER_1").to_string();
+@@ -78,6 +83,7 @@ impl Menu {
+                     let text = match &*k { "keys_player" => t("player_input_text"), "keys_camera" => t("player_camera_input_text"), "keys_global" => t("misc_global_key_text"), "play" if game => t("game_menu_ingame_text"), _ => say(title, &["1"]) };
+                     m.add(Kind::Sub(k), text, say(w[2], &["1"]))
+                 }
++                "corner" => { if let Some((id, page)) = k.strip_prefix("plug:").and_then(|s| s.split_once(':')) { if crate::plug::app::shows(id) { m.corner = Some(format!("plug:page {id} {page}")); } } }
+                 "!" if k.starts_with("plug:") => { let (id, page) = k[5..].split_once(':').unwrap_or((&k[5..], "")); if crate::plug::app::shows(id) { m.add(Kind::Do(format!("plug:page {id} {page}")), t(w[2]), t(w[3])) } }
+                 "!" if k.starts_with("looks:") => m.add(Kind::Do(format!("plug:looks {}", &k[6..])), t(w[2]), t(w[3])),
+                 "!" if k == "back" => m.add(Kind::Exit, t(w[2]), t(w[3])),
+@@ -86,6 +92,17 @@ impl Menu {
+                 "c" => m.add(Kind::Color(k), t(w[2]), t(w[3])),
+                 "x" | "C" => m.add(Kind::Text(k, w[2].parse().unwrap_or(16), w[0] == "C"), t(w[3]), t(w[4])),
+                 "i" | "r" => { let n = |i: usize| w[i].parse().unwrap_or(0.0); m.add(Kind::Num(k, n(2), n(3), n(4)), t(w[5]), t(w[6])) }
++                "q" => m.add(Kind::Toggle(format!(".PLUG:{k}:{}", w[2])), t(w[3]), t(w[4])),
++                "v" => {
++                    let values = w[5..].iter().filter_map(|v| v.split_once(':')).map(|(v, label)| (v.to_string(), t(label), String::new())).collect();
++                    m.add(Kind::Pick(format!(".PLUG:{k}:{}", w[2]), values), t(w[3]), t(w[4]));
++                }
++                "p" => {
++                    let group = w[2];
++                    let key = format!(".PLUGPRE:{k}:{group}");
++                    let v = w[5..].iter().filter_map(|v| v.split_once(':')).map(|(v, label)| (if v == "default" { String::new() } else { format!("{group}.{v}") }, t(label), String::new())).collect();
++                    m.add(Kind::Pick(key, v), t(w[3]), t(w[4]));
++                }
+                 "s" => { let v = w[4..].iter().filter_map(|c| c.split_once(':')).map(|(v, k)| (v.to_string(), both(&format!("{k}_text")), t(&format!("{k}_help")))).map(|(v, a, b)| (v, a, if b.ends_with("_help") { String::new() } else { b })).collect(); m.add(Kind::Pick(k, v), t(w[2]), t(w[3])) }
+                 "w" => { let v = ["640 x 480", "800 x 600", "1024 x 768", "1280 x 720", "1280 x 800", "1280 x 1024", "1366 x 768", "1600 x 900", "1680 x 1050", "1920 x 1080", "2560 x 1440"].map(|s| (s.to_string(), s.to_string(), String::new())).to_vec(); m.add(Kind::Pick(k, v), t(w[2]), t(w[3])) }
+                 _ => {}
+@@ -96,7 +113,8 @@ impl Menu {
+         m.home = id == "main" && !game;
+         let text = |k: String| Kind::Text(k, 128, false);
+         match id {
+-            "main" => { if !m.items.iter().any(|i| matches!(&i.kind, Kind::Do(a) if a == "plugins")) { m.add(Kind::Do("plugins".into()), t("plugins"), t("plugins_help")) } m.title = if game { t("ingame_menu_text") } else { say("main_menu_text", &["0.2.9-r"]) }; if out {} else if game { m.add(Kind::Exit, t("ingame_menu_exit_text"), t("ingame_menu_exit_help")) } else { m.add(Kind::Do("quit".into()), t("main_menu_exit_text"), t("main_menu_exit_help")) } return m }
++            "main" => { if !m.items.iter().any(|i| matches!(&i.kind, Kind::Do(a) if a == "plugins") || match &i.kind {
++                Kind::Sub(id) => table.split("\n= ").find(|block| block.starts_with(&format!("{id} "))).is_some_and(|block| block.lines().any(|line| line.starts_with("! plugins ") && !line.ends_with(" game") && !line.ends_with(" net"))), _ => false }) { m.add(Kind::Do("plugins".into()), t("plugins"), t("plugins_help")) } m.title = if game { t("ingame_menu_text") } else { say("main_menu_text", &["0.2.9-r"]) }; if out {} else if game { m.add(Kind::Exit, t("ingame_menu_exit_text"), t("ingame_menu_exit_help")) } else { m.add(Kind::Do("quit".into()), t("main_menu_exit_text"), t("main_menu_exit_help")) } return m }
+             "play" if game => m.title = t("game_menu_ingame_text"),
+             "keys_player" => keys(&mut m, binds::PLAYER),
+             // every key on one page
+@@ -135,13 +153,15 @@ impl Menu {
+         m.center = -0.75; m.below = -1.0; m.cur = text.chars().count(); m.off = -0.7;
+         m
+     }
++    pub fn keep_presentation(&mut self, old: &Menu) { self.off = old.off; self.cur = old.cur; self.entered = old.entered; self.focus = old.focus; self.corner_focus = old.corner_focus; }
+     pub fn is_line(&self) -> bool { self.below < 0.0 }
+     /// How high a row is; plugins may make it smaller.
+     fn th(&self) -> f32 { if self.is_line() { TH } else { TH * dressed().rows } }
+-    pub fn y(&self, i: usize) -> f32 { self.off - self.th() * ((i + 1) as f32 + 0.5 * self.items[..=i].iter().filter(|i| i.gap).count() as f32) }
++    pub fn y(&self, i: usize) -> f32 { if !self.is_line() { if let Some(l) = skin::layout(if self.id == "main" && !self.home { "pause" } else { &self.id }) { return self.skin_y(i, l) } } self.off - self.th() * ((i + 1) as f32 + 0.5 * self.items[..=i].iter().filter(|i| i.gap).count() as f32) }
+     /// Where the rows begin; under a big heading the first menu starts lower.
+     fn top(&self) -> f32 { if self.is_line() { -0.7 } else if self.home && dressed().heading > 1.0 { 0.29 } else { 0.7 } }
+     pub fn scroll(&mut self, ts: f32) {
++        if !self.is_line() { if let Some(l) = skin::layout(if self.id == "main" && !self.home { "pause" } else { &self.id }) { return self.skin_scroll(l) } }
+         let (top, bot) = (self.top(), -1.0 + self.below);
+         let by = |off: &mut f32, d: f32| { if ts * 15.0 > 1.0 || d.abs() < 1e-6 { *off += d } else { *off += d * (ts * 6.0 / (10.0 * d.abs().sqrt()).min(1.0)).min(1.0) } };
+         let y = self.y(self.sel);
+@@ -167,11 +187,11 @@ fn num(x: f64) -> String { let s = format!("{x:.4}"); s.trim_end_matches('0').tr
+ impl Ui {
+     pub fn open(&self) -> bool { !self.stack.is_empty() || self.page.is_some() }
+     /// Whether letters are written where we are, and Space is one of them.
+-    pub fn writes(&self) -> bool { self.page.is_none() && self.grab.is_none() && self.stack.last().is_some_and(|m| matches!(m.items[m.sel].kind, Kind::Text(..))) }
++    pub fn writes(&self) -> bool { self.number.is_some() || self.page.is_none() && self.grab.is_none() && self.stack.last().is_some_and(|m| matches!(m.items[m.sel].kind, Kind::Text(..))) }
+     pub fn typing(&self) -> bool { self.stack.last().is_some_and(|m| m.is_line()) }
+     pub fn enter(&mut self, id: &str, cfg: &Cfg) { let m = Menu::build(id, cfg, self.game, self.net); self.push(m) }
+-    pub fn push(&mut self, mut m: Menu) { self.rep = None; if let Kind::Text(k, ..) = &m.items[m.sel].kind { if !m.is_line() { m.cur = cfg_len(k) } } self.stack.push(m) }
+-    pub fn close(&mut self) { self.stack.clear(); self.page = None; self.grab = None; self.rep = None }
++    pub fn push(&mut self, mut m: Menu) { self.rep = None; if !m.is_line() && skin::layout(if m.id == "main" && !m.home { "pause" } else { &m.id }).is_some() { m.off = 0.0 } if let Kind::Text(k, ..) = &m.items[m.sel].kind { if !m.is_line() { m.cur = cfg_len(k) } } self.stack.push(m) }
++    pub fn close(&mut self) { self.stack.clear(); self.page = None; self.grab = None; self.rep = None; self.number = None }
+     pub fn up(&mut self) { self.rep = None }
+     /// Which row of which menu is chosen.
+     pub fn at(&self) -> (usize, usize) { (self.stack.len(), self.stack.last().map_or(0, |m| m.sel)) }
+@@ -200,6 +220,21 @@ impl Ui {
+         self.act(k, c, cfg)
+     }
+     fn act(&mut self, k: u32, c: char, cfg: &mut Cfg) -> Out {
++        if let Some((key, draft)) = &mut self.number {
++            match k {
++                27 => { self.number = None; self.rep = None; }
++                13 => {
++                    let value = draft.parse::<f64>().ok().filter(|n| n.is_finite());
++                    if let Some(Kind::Num(_, lo, hi, _)) = self.stack.last().and_then(|m| m.items.get(m.sel)).map(|i| &i.kind) {
++                        if let Some(n) = value { let key = key.clone(); cfg.set(&key, &num(n.clamp(*lo, *hi))); self.number = None; self.rep = None; return Out::Set(key) }
++                    }
++                }
++                8 => { draft.pop(); }
++                _ if c.is_ascii_digit() || matches!(c, '.' | '-' | '+') => { if draft.len() < 24 { draft.push(c); } }
++                _ => {}
++            }
++            return Out::None
++        }
+         let Some(m) = self.stack.last_mut() else { return Out::None };
+         let n = m.items.len();
+         if let Kind::Text(key, max, colored) = &m.items[m.sel].kind {
+@@ -230,6 +265,28 @@ impl Ui {
+             }
+             if used { return if s == before { Out::None } else { cfg.set(&key, &s.iter().collect::<String>()); if m.is_line() { Out::None } else { Out::Set(key) } } }
+         }
++        if m.canvas && matches!(k, 9 | 0x25..=0x28) {
++            if k == 9 { m.sel = (m.sel + if unsafe { crate::win::GetKeyState(0x10) < 0 } { n - 1 } else { 1 }) % n; }
++            else if let Some((_, [l, b, r, t])) = m.hits.iter().find(|(i, _)| *i == m.sel) {
++                let (x, y) = ((l+r)*0.5, (b+t)*0.5);
++                let mut best = f32::MAX;
++                for &(i, [l,b,r,t]) in &m.hits {
++                    let (dx,dy) = ((l+r)*0.5-x, (b+t)*0.5-y);
++                    let (along,across) = match k { 0x25 => (-dx,dy), 0x27 => (dx,dy), 0x26 => (dy,dx), _ => (-dy,dx) };
++                    let cost = along*along + across*across*4.0;
++                    if along > 0.001 && cost < best { best = cost; m.sel = i; }
++                }
++            }
++            return Out::None
++        }
++        if let Some(action) = &m.corner {
++            if k == 9 { m.corner_focus = !m.corner_focus; return Out::None }
++            if m.corner_focus {
++                if k == 13 || k == 32 { self.rep = None; return Out::Do(action.clone()) }
++                m.corner_focus = false;
++                if k == 27 { return Out::None }
++            }
++        }
+         let wrap = cfg.b("WRAP_MENU");
+         let step = |sel: usize, d: i32| { let i = sel as i32 + d; if i < 0 { if wrap { n - 1 } else { 0 } } else if i as usize >= n { if wrap { 0 } else { n - 1 } } else { i as usize } };
+         match k {
+@@ -245,6 +302,13 @@ impl Ui {
+                 for _ in 0..m.items.len() { m.sel = step(m.sel, d); if !matches!(m.items[m.sel].kind, Kind::Note) { break } }
+                 if let Kind::Text(k, ..) = &m.items[m.sel].kind { m.cur = cfg.s(k).chars().count() }
+             }
++            0x21 | 0x22 | 0x24 | 0x23 if skin::layout(if m.id == "main" && !m.home { "pause" } else { &m.id }).is_some() => {
++                let l = skin::layout(if m.id == "main" && !m.home { "pause" } else { &m.id }).unwrap();
++                let page = ((l.top - l.bottom) / l.row_gap).floor().max(1.0) as usize;
++                m.sel = match k { 0x24 => 0, 0x23 => n - 1, 0x21 => m.sel.saturating_sub(page), _ => (m.sel + page).min(n - 1) };
++                let d = if k == 0x21 || k == 0x24 { 1 } else { -1 };
++                for _ in 0..n { if !matches!(m.items[m.sel].kind, Kind::Note) { break } m.sel = step(m.sel, d); }
++            }
+             0x25 | 0x27 => { let d = if k == 0x25 { -1 } else { 1 }; return change(&m.items[m.sel].kind, d, cfg) }
+             8 | 0x2E => if let Kind::Key(a) = &m.items[m.sel].kind { let a = a.clone(); cfg.binds.retain(|b| b.1 != a); return Out::Set("KEYBOARD".into()) },
+             // the key itself writes nothing; its letter comes separately
+@@ -257,6 +321,7 @@ impl Ui {
+                     Kind::Do(a) => return Out::Do(a.clone()),
+                     Kind::Key(a) => self.grab = Some(a.clone()),
+                     Kind::Toggle(_) | Kind::Pick(..) => return change(&m.items[m.sel].kind, 1, cfg),
++                    Kind::Num(key, ..) if skin::layout(&m.id).is_some() => self.number = Some((key.clone(), num(cfg.f(key)))),
+                     Kind::Text(..) if m.is_line() => { let id = m.id.clone(); self.stack.pop(); return Out::Do(id) }
+                     _ => {}
+                 }
+@@ -268,9 +333,13 @@ impl Ui {
+     /// The entry under the mouse, if it can be chosen.
+     fn under(m: &Menu, y: f32) -> Option<usize> { (0..m.items.len()).find(|i| (m.y(*i) - y).abs() < m.th() * 0.5 && !matches!(m.items[*i].kind, Kind::Note)) }
+     /// The mouse moved: what it is on is chosen. Only for plugins that ask for it.
+-    pub fn point(&mut self, y: f32, cfg: &Cfg) {
+-        if self.page.is_some() || self.grab.is_some() || self.typing() || !(-0.7..0.8).contains(&y) { return }
+-        if let Some(m) = self.stack.last_mut() { if let Some(i) = Self::under(m, y) { if i != m.sel { m.sel = i; if let Kind::Text(k, ..) = &m.items[i].kind { m.cur = cfg.s(k).chars().count() } } } }
++    pub fn point(&mut self, x: f32, y: f32, cfg: &Cfg) {
++        if self.page.is_some() || self.grab.is_some() || self.typing() { return }
++        if let Some(m) = self.stack.last_mut() {
++            let [l,b,r,t] = m.corner_hit;
++            m.corner_focus = m.corner.is_some() && x >= l && x <= r && y >= b && y <= t;
++            if m.corner_focus { return }
++            if let Some(i) = if m.canvas || skin::layout(if m.id == "main" && !m.home { "pause" } else { &m.id }).is_some() { m.skin_under(x, y) } else { Self::under(m, y) } { if i != m.sel { m.sel = i; if let Kind::Text(k, ..) = &m.items[i].kind { m.cur = cfg.s(k).chars().count() } } } }
+     }
+     /// The mouse pulls the slider it went down on.
+     pub fn slide(&mut self, x: f32, cfg: &mut Cfg) -> Out {
+@@ -285,12 +354,13 @@ impl Ui {
+     /// Is the mouse on the slider of the chosen row?
+     pub fn grips(&self, x: f32, y: f32) -> bool { dressed().sliders && self.page.is_none() && x > self.rail.0 - 0.02 && x < self.rail.1 + 0.02 && self.stack.last().is_some_and(|m| matches!(m.items[m.sel].kind, Kind::Num(..)) && Self::under(m, y) == Some(m.sel)) }
+     /// A mouse button in a menu as the key it stands for: left chooses, right goes back, or down for a value; the wheel moves.
+-    pub fn click(&self, b: u16, y: f32) -> u32 {
++    pub fn click(&self, b: u16, x: f32, y: f32) -> u32 {
+         if self.page.is_some() { return if b == 0x204 { 0x26 } else if b == 0x205 { 0x28 } else { 13 } }
+         let Some(m) = self.stack.last() else { return 0 };
++        if b == 0x201 && m.corner_focus { return 13 }
+         let value = matches!(m.items[m.sel].kind, Kind::Num(..) | Kind::Pick(..) | Kind::Color(_));
+-        let on = Self::under(m, y) == Some(m.sel);
+-        match b { 0x201 if on => if value { 0x27 } else { 13 }, 0x203 if on && value => 0x25, 0x203 => 27, 0x204 => 0x26, 0x205 => 0x28, _ => 0 }
++        let on = (if m.canvas || skin::layout(if m.id == "main" && !m.home { "pause" } else { &m.id }).is_some() { m.skin_under(x, y) } else { Self::under(m, y) }) == Some(m.sel);
++        match b { 0x201 if on => if value && !(skinned() && matches!(m.items[m.sel].kind, Kind::Num(..))) { 0x27 } else { 13 }, 0x203 if on && value => 0x25, 0x203 => 27, 0x204 => 0x26, 0x205 => 0x28, _ => 0 }
+     }
+     pub fn draw(&mut self, r: &mut Renderer, cfg: &Cfg, now: f64, ts: f32) {
+         self.frame = self.frame.wrapping_add(1);
+@@ -303,6 +373,8 @@ impl Ui {
+             for l in p.text.lines().skip(p.from) { if f.bottom() < -1.0 { break } r.write(&mut f, l, Codes::Use); r.write(&mut f, "0xRESETT\n", Codes::Use) }
+             return;
+         }
++        if self.stack.last().is_some_and(|m| m.canvas) { return }
++        if self.draw_skin(r, cfg, now, ts) { return }
+         let Some(m) = self.stack.last_mut() else { return };
+         m.scroll(ts);
+         let w = 0.05 * r.size.1 as f32 / r.size.0 as f32 * 4.0 / 3.0;
+diff --git a/src/menu/skin.rs b/src/menu/skin.rs
+new file mode 100644
+index 0000000..a4f02d6
+--- /dev/null
++++ b/src/menu/skin.rs
+@@ -0,0 +1,202 @@
++//! Optional, data-driven menu geometry. Used only when a plugin supplies `layout`.
++use super::*;
++use crate::plug::pack::Layout;
++
++thread_local! {
++    static LAYOUTS: std::cell::RefCell<(Option<Layout>, std::collections::BTreeMap<String, Layout>, String)> = const { std::cell::RefCell::new((None, std::collections::BTreeMap::new(), String::new())) };
++}
++pub fn install(s: &crate::plug::pack::Style) {
++    LAYOUTS.with(|l| *l.borrow_mut() = (s.layout, s.screens.clone(), s.subtitle.clone().unwrap_or_default()));
++}
++pub fn layout(id: &str) -> Option<Layout> { LAYOUTS.with(|l| { let l = l.borrow(); l.1.get(id).copied().or(l.0) }) }
++pub fn enabled() -> bool { layout("").is_some() }
++
++impl Menu {
++    fn footer(&self) -> Option<usize> { (self.id != "main" && self.items.last().is_some_and(|i| matches!(i.kind, Kind::Exit))).then(|| self.items.len() - 1) }
++    fn offset(&self, i: usize, l: Layout) -> f32 {
++        (0..=i).map(|n| {
++            let row = if n == 0 { 0.0 } else if n == 1 && self.home { l.row_gap.max(l.primary_size) } else { l.row_gap };
++            row + if self.items[n].gap { l.group_gap } else { 0.0 }
++        }).sum()
++    }
++    fn footer_y(&self, l: Layout) -> f32 {
++        let Some(i) = self.footer() else { return l.bottom };
++        if i == 0 { l.top } else { (l.top - self.offset(i - 1, l) - l.row_gap - l.group_gap).max(l.bottom) }
++    }
++    fn skin_bottom(&self, l: Layout) -> f32 { if self.footer().is_some() { self.footer_y(l) + l.row_gap + l.group_gap } else { l.bottom } }
++    pub(super) fn skin_y(&self, i: usize, l: Layout) -> f32 {
++        if self.footer() == Some(i) { self.footer_y(l) } else { l.top - self.offset(i, l) + self.off }
++    }
++    pub(super) fn skin_scroll(&mut self, l: Layout) {
++        if self.items.is_empty() { return }
++        let end = self.footer().map_or(self.items.len() - 1, |i| i.saturating_sub(1));
++        let bottom = self.skin_bottom(l).min(l.top);
++        let max = (self.offset(end, l) - (l.top - bottom)).max(0.0);
++        self.off = self.off.clamp(0.0, max);
++        if self.footer() != Some(self.sel) {
++            let y = self.skin_y(self.sel, l);
++            self.off = (self.off + if y < bottom { bottom - y } else if y > l.top { l.top - y } else { 0.0 }).clamp(0.0, max);
++        }
++    }
++    pub(super) fn skin_under(&self, x: f32, y: f32) -> Option<usize> {
++        self.hits.iter().find(|(_, [l, b, r, t])| x >= *l && x <= *r && y >= *b && y <= *t).map(|(i, _)| *i)
++    }
++}
++
++fn width(s: &str, h: f32, size: (i32, i32)) -> f32 { cells(&plain(s)) * h * 0.5 * size.1 as f32 / size.0 as f32 }
++fn fitted(s: &str, h: f32, room: f32, size: (i32, i32)) -> f32 { h * (room / width(s, h, size).max(0.0001)).min(1.0).max(0.1) }
++fn label(r: &mut Renderer, x: f32, y: f32, h: f32, s: &str, c: C4, cursor: Option<(u8, usize)>, codes: Codes) {
++    r.text(x, y, h * 0.5 * r.size.1 as f32 / r.size.0 as f32, h, s, -1, c, cursor, codes);
++}
++
++impl Ui {
++    pub(super) fn draw_skin(&mut self, r: &mut Renderer, cfg: &Cfg, now: f64, ts: f32) -> bool {
++        let Some(m) = self.stack.last_mut().filter(|m| !m.is_line()) else { return false };
++        let Some(l) = layout(if m.id == "main" && !m.home { "pause" } else { &m.id }) else { return false };
++        if m.items.is_empty() { return true }
++        m.skin_scroll(l);
++        m.hits.clear();
++        m.corner_hit = [0.90 - 48.0/r.size.0 as f32, 0.87 - 48.0/r.size.1 as f32, 0.90 + 48.0/r.size.0 as f32, 0.87 + 48.0/r.size.1 as f32];
++        let d = dressed();
++        let motion = crate::win::menu_motion();
++        let age = now - *m.entered.get_or_insert(now);
++        let entrance = if motion { (-age.max(0.0) as f32 * l.enter_rate).exp() } else { 0.0 };
++        let x = l.left + l.enter_offset * entrance;
++        let fade = 1.0 - 0.75 * entrance;
++        let low = |s: &str| if d.lower { s.to_lowercase() } else { s.into() };
++        let target = m.skin_y(m.sel, l);
++        let focus = m.focus.get_or_insert(target);
++        *focus += (target - *focus) * if motion { 1.0 - (-ts.clamp(0.0, 0.1) * l.focus_rate).exp() } else { 1.0 };
++        if let Some(c) = d.mark {
++            let c = [c[0], c[1], c[2], fade];
++            r.rect(l.left - 0.030, *focus - 0.017, l.left - 0.026, *focus + 0.017, c);
++            r.rect(l.left - 0.030, *focus - 0.017, l.left - 0.016, *focus - 0.017 + 3.0 / r.size.1 as f32, c);
++        }
++        let bottom = m.skin_bottom(l).min(l.top);
++        for i in 0..m.items.len() {
++            let y = m.skin_y(i, l);
++            if m.footer() != Some(i) && (y < bottom - 0.0001 || y > l.top + 0.0001) { continue }
++            let it = &m.items[i];
++            let on = i == m.sel;
++            let rgb = if on { d.on } else { d.text };
++            let c = [rgb[0], rgb[1], rgb[2], fade];
++            let name = low(&it.text);
++            let h = if m.home && i == 0 { l.primary_size } else { l.text_size };
++            let mut cur = None;
++            let mut codes = Codes::Use;
++            let value = match &it.kind {
++                Kind::Sub(_) | Kind::Do(_) | Kind::Exit | Kind::Note => None,
++                Kind::Toggle(k) => Some(low(&t(if cfg.b(k) { "menuitem_toggle_on" } else { "menuitem_toggle_off" }))),
++                Kind::Pick(k, v) => Some(low(&pick(cfg, k, v).map_or_else(|| cfg.s(k).to_string(), |i| v[i].1.clone()))),
++                Kind::Num(k, ..) => Some(if let Some((key, draft)) = self.number.as_ref().filter(|(key, _)| key == k) { let _ = key; cur = Some((1, draft.len())); draft.clone() } else { num(cfg.f(k)) }),
++                Kind::Color(k) => Some(cfg.i(k).to_string()),
++                Kind::Text(k, ..) => {
++                    if on { cur = Some((if self.frame & 32 != 0 { 2 } else { 1 }, m.cur)); codes = Codes::Show }
++                    if k == "USER_1" || k == ".USER" { codes = Codes::Ignore }
++                    Some(if k == ".PASS" { "*".repeat(cfg.s(k).chars().count()) } else { cfg.s(k).to_string() })
++                }
++                Kind::Key(a) => Some(if on && self.grab.is_some() { low(&t("input_press_any_key")) } else {
++                    let k: Vec<_> = cfg.binds.iter().filter(|b| b.1 == *a).map(|b| binds::shown(b.0)).collect();
++                    low(&if k.is_empty() { t("input_items_unbound") } else { k.join(", ") })
++                }),
++            };
++            let column = l.value_column * aspect_w(r.size);
++            let size = fitted(&name, h, if value.is_some() { column - 0.04 } else { 0.90 - x }, r.size);
++            label(r, x, y, size, &name, c, None, Codes::Use);
++            let mut right = x + width(&name, size, r.size);
++            if let Some(value) = value {
++                let mut mid = x + column;
++                if let (true, Kind::Num(k, lo, hi, _)) = (d.sliders, &it.kind) {
++                    let (a, b) = (mid, (mid + 0.25 * aspect_w(r.size)).min(0.60));
++                    let at = a + (b - a) * ((cfg.f(k) - lo) / (hi - lo)).clamp(0.0, 1.0) as f32;
++                    let px = 1.0 / r.size.1 as f32;
++                    r.rect(a, y - px, b, y + px, [0.34, 0.40, 0.45, fade * 0.6]);
++                    r.rect(a, y - px, at, y + px, [c[0], c[1], c[2], fade * 0.7]);
++                    r.rect(at - 2.0 / r.size.0 as f32, y - 0.012, at + 2.0 / r.size.0 as f32, y + 0.012, c);
++                    if on { self.rail = (a, b) }
++                    mid = b + 0.03;
++                }
++                let size = fitted(&value, h, 0.90 - mid, r.size);
++                label(r, mid, y, size, &value, c, cur, codes);
++                right = (mid + width(&value, size, r.size)).max(right);
++            }
++            if !matches!(it.kind, Kind::Note) { m.hits.push((i, [x - 0.01, y - h * 0.36 - 0.003, right + 0.01, y + h * 0.36 + 0.003])); }
++        }
++        let title = low(&m.title);
++        let subtitle = if m.home { LAYOUTS.with(|s| s.borrow().2.clone()) } else { String::new() };
++        let sub_width = width(&subtitle, l.subtitle_size, r.size);
++        let h = fitted(&title, l.title_size, (0.9 - x).min(1.34) - if subtitle.is_empty() { 0.0 } else { sub_width + 0.028 }, r.size);
++        label(r, x, l.title_y, h, &title, d.title, None, Codes::Use);
++        if !subtitle.is_empty() { label(r, x + width(&title, h, r.size) + 0.028, l.title_y - 0.24 * (h - l.subtitle_size), l.subtitle_size, &subtitle, [0.65, 0.72, 0.83, 1.0], None, Codes::Use); }
++        let end = m.footer().map_or(m.items.len() - 1, |i| i.saturating_sub(1));
++        for (show, y, dir) in [(m.skin_y(end, l) < bottom - 0.001, bottom, -1.0), (m.off > 0.001, l.top, 1.0)] {
++            if show { let (dx, dy) = (16.0 / r.size.0 as f32, 8.0 / r.size.1 as f32); let c = [0.40, 0.49, 0.57, 0.8]; r.flat(T::None); for x in [-dx, dx] { r.line([0.88 + x, y - dir * dy, 0.0], [0.88, y + dir * dy, 0.0], c, c, false); } }
++        }
++        let it = &m.items[m.sel];
++        let mut help = it.help.clone();
++        if let Kind::Pick(k, v) = &it.kind { if let Some(i) = pick(cfg, k, v) { if !v[i].2.is_empty() { help += "\n"; help += &v[i].2 } } }
++        let mut f = Field::new(r.size, l.help_x, l.help_y, l.help_size * 0.5 * r.size.1 as f32 / r.size.0 as f32, l.help_size).color(d.help, 1.0).own(r.size);
++        r.write(&mut f, &low(&help), Codes::Use);
++        true
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    struct Skin;
++    impl Skin {
++        fn new() -> Self {
++            let s = crate::plug::pack::style(include_bytes!("../../plugins/modern-ui/style.json")).unwrap();
++            dress(&s); lay(include_str!("../../plugins/modern-ui/menus.txt"));
++            Self
++        }
++    }
++    impl Drop for Skin { fn drop(&mut self) { dress(&Default::default()); lay(""); } }
++    #[test]
++    fn competitive_home_uses_the_reference_coordinates_and_a_larger_primary_row() {
++        let _skin = Skin::new(); let cfg = Cfg::new(); let mut ui = Ui::default(); ui.enter("main", &cfg);
++        let m = &mut ui.stack[0]; m.scroll(1.0);
++        assert!((m.y(0) - 0.09).abs() < 1e-6);
++        assert!((m.y(1) - (0.09 - 0.11)).abs() < 1e-6);
++        let l = layout("main").unwrap();
++        assert_eq!((l.left, l.title_y, l.title_size), (-0.78, 0.48, 0.215));
++        assert!(Menu::build("mui_settings", &cfg, false, false).items.iter().any(|i| i.kind.name() == "plugins"));
++    }
++    #[test]
++    fn long_pages_keep_back_visible_and_scroll_both_ends_into_view() {
++        let _skin = Skin::new(); let l = layout("keys_all").unwrap();
++        let mut m = Menu::new("keys_all", "controls".into());
++        for i in 0..100 { m.add(Kind::Key(format!("action{i}")), format!("action{i}"), String::new()); }
++        m.add(Kind::Exit, "back".into(), String::new());
++        let mut ui = Ui::default(); ui.push(m); let m = &mut ui.stack[0];
++        m.sel = 99; m.scroll(1.0);
++        assert!(m.y(99) >= m.skin_bottom(l) - 1e-6);
++        assert_eq!(m.y(100), l.bottom);
++        let offset = m.off; m.sel = 100; m.scroll(1.0); assert_eq!(m.off, offset);
++        m.sel = 0; m.scroll(1.0); assert_eq!(m.off, 0.0); assert_eq!(m.y(0), l.top);
++    }
++    #[test]
++    fn hover_and_click_require_the_visible_horizontal_bounds() {
++        let _skin = Skin::new(); let cfg = Cfg::new(); let mut ui = Ui::default(); ui.enter("main", &cfg);
++        ui.stack[0].hits = vec![(0, [-0.79, 0.05, -0.65, 0.13]), (1, [-0.79, -0.05, -0.50, 0.01])];
++        ui.point(0.7, -0.02, &cfg); assert_eq!(ui.stack[0].sel, 0);
++        assert_eq!(ui.click(0x201, 0.7, 0.09), 0);
++        ui.point(-0.70, -0.02, &cfg); assert_eq!(ui.stack[0].sel, 1);
++        assert_eq!(ui.click(0x201, -0.70, -0.02), 13);
++    }
++    #[test]
++    fn typed_numbers_apply_on_enter_and_escape_cancels() {
++        let _skin = Skin::new(); let mut cfg = Cfg::new(); let mut ui = Ui::default();
++        let mut m = Menu::new("camera", "camera".into()); m.add(Kind::Num("START_FOV_1".into(), 30.0, 160.0, 1.0), "fov".into(), String::new()); ui.push(m);
++        let before = cfg.f("START_FOV_1"); ui.act(13, '\0', &mut cfg); ui.number.as_mut().unwrap().1 = "105".into();
++        assert_eq!(cfg.f("START_FOV_1"), before); assert_eq!(ui.act(13, '\0', &mut cfg), Out::Set("START_FOV_1".into())); assert_eq!(cfg.f("START_FOV_1"), 105.0);
++        ui.act(13, '\0', &mut cfg); ui.number.as_mut().unwrap().1 = "90".into(); ui.act(27, '\0', &mut cfg); assert_eq!(cfg.f("START_FOV_1"), 105.0);
++    }
++    #[test]
++    fn disabling_the_skin_restores_original_layout() {
++        { let _skin = Skin::new(); assert!(enabled()); }
++        assert!(!enabled()); let cfg = Cfg::new(); let m = Menu::build("main", &cfg, false, false);
++        assert!((m.y(0) - 0.59).abs() < 1e-6); assert!(!dressed().mouse);
++    }
++}
+diff --git a/src/plug/app.rs b/src/plug/app.rs
+index 5bbfc9a..04d3975 100644
+--- a/src/plug/app.rs
++++ b/src/plug/app.rs
+@@ -9,33 +9,59 @@ pub fn shows(id: &str) -> bool { PAGES.with(|p| p.borrow().iter().any(|x| x == i
+ 
+ /// What was so in the last frame, to tell plugins what is new.
+ #[derive(Default)]
+-pub struct Track { pub mouse: (f32, f32), look: look::Look, players: BTreeMap<u16, (String, bool)>, round: Option<u32>, second: f64, wanted: String, page: String }
++pub struct Track { pub mouse: (f32, f32), look: look::Look, players: BTreeMap<u16, (String, bool, u16)>, round: Option<u32>, second: f64, wanted: String, page: String }
+ 
+ /// Draws what the plugins want in this frame. Their picture is 1080 high, and as wide as the window makes it.
+-pub fn plug_draw(p: &mut Plugins, r: &mut Renderer, hook: &CStr) {
++pub fn plug_draw(p: &mut Plugins, r: &mut Renderer, ui: &mut Ui, hook: &CStr) {
+     let (sx, sy) = (2.0 / p.snap.width.max(1.0), 2.0 / 1080.0);
+     let (x, y) = (|v: f32| v * sx - 1.0, |v: f32| 1.0 - v * sy);
+     let c4 = |c: [f32; 4]| c;
+     for (id, files, all) in p.draw(hook) {
+         for d in all { match d {
++            Draw::Gauge(value, maximum, at, brake, exact) => r.resource_gauge(value, maximum, at, brake, exact),
++            Draw::Disc([a, b, radius], col) => {
++                r.flat(T::None);
++                for i in 0..16 {
++                    let (u, v) = (i as f32 * std::f32::consts::TAU / 16.0, (i + 1) as f32 * std::f32::consts::TAU / 16.0);
++                    r.tri([[x(a), y(b), 0.0, 0.0, 0.0], [x(a + radius * u.cos()), y(b + radius * u.sin()), 0.0, 0.0, 0.0], [x(a + radius * v.cos()), y(b + radius * v.sin()), 0.0, 0.0, 0.0]], [col; 3]);
++                }
++            }
+             Draw::Text(a, b, size, s, c) => r.letters(x(a), y(b), size * 0.5 * sx, size * sy, &s, c4(c)),
+             Draw::Rect([a, b, w, h], c) => r.rect(x(a), y(b + h), x(a + w), y(b), c4(c)),
+             Draw::Line([a, b, c, d], w, col) => {
+                 let (dx, dy) = (c - a, d - b);
+                 let l = (dx * dx + dy * dy).sqrt();
+                 if l < 1e-3 { continue }
+-                let (nx, ny) = (-dy / l * w * 0.5, dx / l * w * 0.5);
++                let (nx, ny) = (-dy / l, dx / l);
+                 r.flat(T::None);
+-                r.quad([[a + nx, b + ny], [c + nx, d + ny], [c - nx, d - ny], [a - nx, b - ny]].map(|q| [x(q[0]), y(q[1]), 0.0, 0.0, 0.0]), c4(col));
++                // Half a device pixel of coverage on either edge, as in the
++                // native competitive client's menu strokes. Width stays in
++                // plugin coordinates; the antialiasing fringe stays in pixels.
++                let pixel = 1.0 / p.snap.scale.max(0.01);
++                let (inner, outer) = ((w * 0.5 - pixel * 0.25).max(pixel * 0.08), w * 0.5 + pixel * 0.5);
++                for (u, v, au, av) in [(-outer, -inner, 0.0, 1.0), (-inner, inner, 1.0, 1.0), (inner, outer, 1.0, 0.0)] {
++                    let ca = [col[0], col[1], col[2], col[3] * au]; let cb = [col[0], col[1], col[2], col[3] * av];
++                    r.quad4([[a + nx * u, b + ny * u], [c + nx * u, d + ny * u], [c + nx * v, d + ny * v], [a + nx * v, b + ny * v]].map(|q| [x(q[0]), y(q[1]), 0.0, 0.0, 0.0]), [ca, ca, cb, cb]);
++                }
+             }
+-            Draw::Image(n, [a, b, w, h], alpha) => {
++            Draw::Image(n, [a, b, w, h], colour) => {
+                 let t = files.get(&n).map_or(0, |f| r.picture(&id, &n, f));
+                 if t == 0 { continue }
+                 r.flat(T::None); r.mode.tex = t;
+-                r.quad([[x(a), y(b + h), 0.0, 0.0, 1.0], [x(a + w), y(b + h), 0.0, 1.0, 1.0], [x(a + w), y(b), 0.0, 1.0, 0.0], [x(a), y(b), 0.0, 0.0, 0.0]], [1.0, 1.0, 1.0, alpha]);
++                r.quad([[x(a), y(b + h), 0.0, 0.0, 1.0], [x(a + w), y(b + h), 0.0, 1.0, 1.0], [x(a + w), y(b), 0.0, 1.0, 0.0], [x(a), y(b), 0.0, 0.0, 0.0]], colour);
+             }
+         } }
+     }
++    if let Some(m) = ui.stack.last_mut().filter(|m| m.canvas) {
++        m.hits.clear();
++        if let Some((id, _)) = m.id.strip_prefix("plugin:").and_then(|s| s.split_once(':')) {
++            if let Some(i) = p.find(id).filter(|i| p.all[*i].running) {
++                for &(row, [a, b, w, h]) in &p.all[i].host.regions {
++                    if row < m.items.len() { m.hits.push((row, [x(a), y(b+h), x(a+w), y(b)])); }
++                }
++            }
++        }
++    }
+ }
+ /// Text on one line of a menu.
+ fn cut(s: &str) -> String { plain(s, 80) }
+@@ -63,8 +89,11 @@ impl App {
+         for (id, a) in std::mem::take(&mut self.plug.asks) { match a {
+             // a script's own lines are for the one who makes it
+             Ask::Log(s) => if s.starts_with("switched off: ") || self.plug.find(&id).is_some_and(|i| self.plug.all[i].folder) { self.con.print(&format!("{id}: {}\n", plain(&s, 300)), self.clock) },
++            Ask::Page(page) => self.plug_open(&format!("plugin:{id}:{page}")),
++            Ask::Back => { if self.ui.stack.last().is_some_and(|m| m.id.starts_with(&format!("plugin:{id}:"))) { self.ui.stack.pop(); } }
+             Ask::Open(u) => http::browse(&u),
+             Ask::Join(a) => self.join(&a, &a),
++            Ask::Preset(group, preset) => { self.plug.choose(&id, &group, &preset, &mut self.cfg); self.plug.changed = true; }
+             Ask::Refresh => self.plug.changed = true,
+             Ask::Play(n, loud) => if let Some(s) = self.plug.find(&id).and_then(|i| self.plug.all[i].files.get(&n)).and_then(|b| wav(b).ok()) { audio::play(s, loud) },
+             Ask::Web { .. } => {}
+@@ -82,13 +111,16 @@ impl App {
+     /// The picture of the game that scripts get to see.
+     fn plug_see(&mut self, at: Place) {
+         let (w, h) = self.size;
+-        let mut s = Snap { fps: self.fps, width: 1080.0 * w.max(1) as f32 / h.max(1) as f32, running: self.plug.all.iter().filter(|p| p.running).map(|p| p.host.info.id.clone()).collect(), ..Default::default() };
++        let mut s = Snap { selected: self.ui.stack.last().map_or(0, |m| m.sel), corner: self.ui.stack.last().is_some_and(|m| m.corner_focus), gauges: ["RUBBER_GAUGE", "BRAKE_GAUGE"].map(|n| (self.cfg.f(&format!("{n}_LOCX")), self.cfg.f(&format!("{n}_LOCY")), self.cfg.f(&format!("{n}_SIZE")))), clock: self.clock, scale: h.max(1) as f32 / 1080.0, motion: crate::win::menu_motion(), menu: if self.browser.is_some() { "browser".into() } else { self.ui.stack.last().map_or(String::new(), |m| m.id.clone()) }, selection_text: self.ui.stack.last().and_then(|m| m.items.get(m.sel)).map_or(String::new(), |i| i.text.clone()), selection: self.ui.stack.last().and_then(|m| m.items.get(m.sel)).map_or(String::new(), |i| i.kind.name().to_string()), fps: self.fps, width: 1080.0 * w.max(1) as f32 / h.max(1) as f32, running: self.plug.all.iter().filter(|p| p.running).map(|p| p.host.info.id.clone()).collect(), ..Default::default() };
++        for p in &self.plug.all { for selected in p.chosen(&self.cfg) { let (g, n) = super::group(selected); s.presets.insert(format!("{} {g}", p.host.info.id), n.into()); } }
+         if let Some(g) = &self.game {
+             let (w, name) = (g.world(), |n: &str| text::plain(n));
+             s.time = Some(g.now());
++            s.teams = self.rows.1.iter().map(|t| Team { name: name(&t.name), score: t.score, color: t.color }).collect();
++            s.watched = w.cyc.iter().find(|c| c.id == self.watch).map(|c| Me { id: c.player, team: self.rows.1.iter().find(|t| t.id == c.team).map_or(String::new(), |t| name(&t.name)), name: name(&c.name), ping: match g { Game::N(n) => n.players.get(&c.player).map_or(0.0, |p| (p.ping * 1000.0).round()), _ => 0.0 }, alive: c.alive, speed: c.speed(), rubber_max: w.set.rubber, rubber: (c.rubber / w.set.rubber.max(0.01)).clamp(0.0, 1.0), brakes: c.brake_res.clamp(0.0, 1.0), ..Default::default() });
+             let own = g.me().and_then(|i| w.cyc.get(i)).filter(|c| c.alive);
+-            s.players = self.rows.0.iter().filter(|r| r.active).map(|r| Player { name: name(&r.name), team: self.rows.1.iter().find(|t| t.id == r.team).map_or(String::new(), |t| name(&t.name)), color: r.color, score: r.score, alive: r.alive, own: r.me, ping: (r.ping * 1000.0).round() }).collect();
+-            s.me = self.rows.0.iter().find(|r| r.me).map(|r| Me { name: name(&r.name), alive: own.is_some(), score: r.score, ping: (r.ping * 1000.0).round(), speed: own.map_or(0.0, |c| c.speed()), rubber_max: w.set.rubber, rubber: own.map_or(0.0, |c| (c.rubber / w.set.rubber.max(0.01)).clamp(0.0, 1.0)), brakes: own.map_or(0.0, |c| c.brake_res.clamp(0.0, 1.0)) });
++            s.players = self.rows.0.iter().filter(|r| r.active).map(|r| Player { id: r.id, life: visible_life(&w.cyc, r.id), name: name(&r.name), team: self.rows.1.iter().find(|t| t.id == r.team).map_or(String::new(), |t| name(&t.name)), color: r.color, score: r.score, alive: r.alive, own: r.me, ping: (r.ping * 1000.0).round() }).collect();
++            s.me = self.rows.0.iter().find(|r| r.me).map(|r| Me { id: r.id, team: self.rows.1.iter().find(|t| t.id == r.team).map_or(String::new(), |t| name(&t.name)), name: name(&r.name), alive: own.is_some(), score: r.score, ping: (r.ping * 1000.0).round(), speed: own.map_or(0.0, |c| c.speed()), rubber_max: w.set.rubber, rubber: own.map_or(0.0, |c| (c.rubber / w.set.rubber.max(0.01)).clamp(0.0, 1.0)), brakes: own.map_or(0.0, |c| c.brake_res.clamp(0.0, 1.0)) });
+             if let Game::N(c) = g { s.address = Some(c.address()); s.ticket = w.set.plugins_ticket.chars().take(500).collect() }
+             if !at.online { let me = g.me(); s.cycles = Some(w.cyc.iter().enumerate().map(|(i, c)| Cycle { name: name(&c.name), own: Some(i) == me, alive: c.alive, x: c.pos.x, y: c.pos.y, dx: c.dir.x, dy: c.dir.y, speed: c.speed() }).collect()) }
+         }
+@@ -101,15 +133,16 @@ impl App {
+         let (mut round, mut now) = (None, BTreeMap::new());
+         if let Some(g) = &self.game {
+             let (w, me) = (g.world(), g.me());
+-            now = w.cyc.iter().enumerate().filter(|(_, c)| c.alive).map(|(i, c)| (c.id, (text::plain(&c.name), Some(i) == me))).collect();
++            now = w.cyc.iter().enumerate().filter(|(_, c)| c.alive).map(|(i, c)| (c.id, (text::plain(&c.name), Some(i) == me, c.player))).collect();
+             if !w.cyc.is_empty() { round = Some(self.round.0) }
+         }
+         let k = &mut self.plug_at;
+         let (was, before) = (std::mem::replace(&mut k.round, round), std::mem::replace(&mut k.players, now.clone()));
+         if was != round {
+             if was.is_some() { self.plug.every(c"on_round_end", &[]) }
++            if round.is_none() { self.plug.every(c"on_session_end", &[]) }
+             if round.is_some() { self.plug.every(c"on_round_start", &[]) }
+-        } else { for (id, (n, own)) in before { if !now.contains_key(&id) { self.plug.every(c"on_death", &[Arg::Str(&n), Arg::Bool(own)]) } } }
++        } else { for (id, (n, own, player)) in before { if !now.contains_key(&id) { self.plug.every(c"on_death", &[Arg::Str(&n), Arg::Bool(own), Arg::Num(player as f64), Arg::Num(id as f64)]) } } }
+     }
+     /// A server may say which plugins it asks for. The client only says so: what it means is up to the server.
+     fn plug_wanted(&mut self) {
+@@ -124,8 +157,14 @@ impl App {
+     /// Pictures, sounds, texts and menus of the running plugins.
+     pub fn plug_look(&mut self, r: &mut Renderer) {
+         self.plug.relook = false;
++        for p in self.plug.running() { for g in p.groups() { let v = p.chosen(&self.cfg).into_iter().find(|n| super::group(n).0 == g).unwrap_or("").to_string(); self.cfg.set(&format!(".PLUGPRE:{}:{g}", p.host.info.id), &v); } }
++        for p in self.plug.running() { for (key, value) in &p.host.settings {
++            let value = match value { Json::Bool(b) => if *b { "1".into() } else { "0".into() }, Json::Num(n) => n.to_string(), Json::Str(s) => s.clone(), _ => continue };
++            self.cfg.set(&format!(".PLUG:{}:{key}", p.host.info.id), &value);
++        } }
+         r.forget();
+         look::apply(&mut self.plug_at.look, &self.plug.running(), &self.cfg, r);
++        for p in self.plug.running() { for (name, data) in p.files.iter().filter(|(n, _)| n.starts_with("images/") && n.ends_with(".png")) { r.picture(&p.host.info.id, name, data); } }
+         PAGES.with(|p| *p.borrow_mut() = self.plug.running().iter().filter(|p| p.host.info.may("menu")).map(|p| p.host.info.id.clone()).collect());
+         self.plug.changed = true;
+     }
+@@ -135,7 +174,7 @@ impl App {
+             let id = self.ui.stack[i].id.clone();
+             let m = if id.starts_with("plug") { if id.starts_with("plugin:") && i + 1 < self.ui.stack.len() { continue } self.plug_menu(&id) } else if laid(&id) { Some(Menu::build(&id, &self.cfg, self.ui.game, self.ui.net)) } else { None };
+             let old = &mut self.ui.stack[i];
+-            if let Some(mut m) = m { let n = old.items.get(old.sel).map_or("", |i| i.kind.name()); m.sel = m.items.iter().position(|i| !n.is_empty() && i.kind.name() == n).unwrap_or(if m.items.len() == old.items.len() { old.sel } else { first(&m) }); m.off = old.off; m.cur = old.cur; if matches!(m.items[m.sel].kind, Kind::Note) { m.sel = first(&m) } *old = m }
++            if let Some(mut m) = m { let n = old.items.get(old.sel).map_or("", |i| i.kind.name()); m.sel = m.items.iter().position(|i| !n.is_empty() && i.kind.name() == n).unwrap_or(if m.items.len() == old.items.len() { old.sel } else { first(&m) }); m.keep_presentation(old); if matches!(m.items[m.sel].kind, Kind::Note) { m.sel = first(&m) } *old = m }
+         }
+     }
+     fn plug_menu(&mut self, id: &str) -> Option<Menu> {
+@@ -181,11 +220,16 @@ impl App {
+             presets(p, &mut m, &mut self.cfg);
+         } else if let Some((id, page)) = id.strip_prefix("plugin:").and_then(|r| r.split_once(':')) {
+             m.title = self.plug.find(id).map_or(String::new(), |i| cut(&self.plug.all[i].host.info.name));
++            let mut gap = false;
+             for r in self.plug.page(id, page).unwrap_or_default() {
++                let before = m.items.len();
+                 let key = |k: &str| format!(".PLUG:{id}:{k}");
+                 let host = &self.plug.all[self.plug.find(id)?].host;
+                 let v = |k: &str| match host.settings.get(k) { Some(Json::Bool(b)) => (*b as u8).to_string(), Some(Json::Num(n)) => n.to_string(), Some(Json::Str(s)) => s.clone(), _ => String::new() };
+                 match r {
++                    Row::Canvas => { m.canvas = true; continue }
++                    Row::Gap => { gap = true; continue }
++                    Row::Heading(s) => m.title = cut(&s),
+                     Row::Text(s) => m.add(Kind::Note, plain(&s, 200), String::new()),
+                     Row::Button(s, f) => m.add(Kind::Do(format!("plug:press {id} {f}")), cut(&s), String::new()),
+                     Row::Page(s, p) => m.add(Kind::Do(format!("plug:page {id} {p}")), cut(&s), String::new()),
+@@ -195,9 +239,10 @@ impl App {
+                     Row::Input(s, k, most) => { self.cfg.set(&key(&k), &v(&k)); m.add(Kind::Text(key(&k), most, false), cut(&s), String::new()) }
+                     Row::Key(a) => { let n = host.info.actions.iter().find(|x| x.0 == a).map_or(String::new(), |x| cut(&x.1)); m.add(Kind::Key(format!("PLUGIN:{id}:{a}")), n, String::new()) }
+                 }
++                if gap && m.items.len() > before { m.items[before].gap = true; gap = false; }
+             }
+         } else { return None }
+-        m.add(Kind::Exit, t("menuitem_exit_text"), t("menuitem_exit_help"));
++        if !m.canvas || m.items.is_empty() { m.add(Kind::Exit, t("menuitem_exit_text"), t("menuitem_exit_help")); }
+         m.sel = first(&m);
+         Some(m)
+     }
+@@ -232,7 +277,7 @@ impl App {
+         let h = &mut self.plug.all[i].host;
+         let j = match h.settings.get(k) { Some(Json::Bool(_)) => Json::Bool(v == "1"), Some(Json::Num(_)) => Json::Num(v.parse().unwrap_or(0.0)), _ => Json::Str(v) };
+         let _ = h.keep(k, j);
+-        self.plug.one(i, c"on_settings", &[Arg::Str(k)]);
++        self.plug.setting(i, k);
+     }
+     /// "id:action", by a key the player bound to it.
+     pub fn plug_key(&mut self, a: &str) { if let Some((id, a)) = a.split_once(':') { self.plug.action(id, a) } }
+@@ -248,3 +293,20 @@ fn presets(p: &super::Plugin, m: &mut Menu, cfg: &mut Cfg) {
+     }
+ }
+ fn first(m: &Menu) -> usize { m.items.iter().position(|i| !matches!(i.kind, Kind::Note)).unwrap_or(0) }
++
++// A newly spawned cycle takes precedence over a still-visible corpse.
++fn visible_life(cycles: &[crate::sim::Cycle], player: u16) -> u16 {
++    cycles.iter().filter(|c| c.player == player).max_by(|a,b| a.alive.cmp(&b.alive).then(a.spawn_time.total_cmp(&b.spawn_time))).map_or(0, |c| c.id)
++}
++#[cfg(test)] mod tests {
++    use super::*;
++    #[test] fn observed_life_prefers_a_respawn_over_its_corpse() {
++        let mut old=crate::sim::Cycle::new(crate::math::v2(0.0,0.0),crate::math::v2(1.0,0.0),1.0,20.0);
++        old.player=1; old.id=11; old.alive=false;
++        let mut new=old.clone(); new.id=12; new.alive=true; new.spawn_time=2.0;
++        assert_eq!(visible_life(&[new.clone(),old.clone()],1),12);
++        new.alive=false;
++        assert_eq!(visible_life(&[new,old],1),12);
++        assert_eq!(visible_life(&[],1),0);
++    }
++}
+diff --git a/src/plug/credentials.rs b/src/plug/credentials.rs
+new file mode 100644
+index 0000000..c0108fe
+--- /dev/null
++++ b/src/plug/credentials.rs
+@@ -0,0 +1,64 @@
++//! Plugin-owned sign-ins. Never config, logs, or another application's records.
++use crate::win::{wide, H};
++use std::ptr::{null_mut, write_volatile};
++
++#[repr(C)]
++struct Credential {
++    flags: u32, kind: u32, target: *mut u16, comment: *mut u16, written: [u32; 2],
++    bytes: u32, blob: *mut u8, persist: u32, count: u32, attributes: H,
++    alias: *mut u16, user: *mut u16,
++}
++#[link(name = "advapi32")] extern "system" {
++    fn CredReadW(target: *const u16, kind: u32, flags: u32, out: *mut *mut Credential) -> i32;
++    fn CredWriteW(value: *const Credential, flags: u32) -> i32;
++    fn CredDeleteW(target: *const u16, kind: u32, flags: u32) -> i32;
++    fn CredFree(value: H);
++}
++fn target(id: &str, key: &str) -> Option<Vec<u16>> {
++    (super::pack::id_ok(id) && super::pack::key_ok(key)).then(|| wide(&format!("Retrocycles/plugins/{id}/{key}")))
++}
++pub fn get(id: &str, key: &str) -> Option<String> {
++    let name = target(id, key)?;
++    unsafe {
++        let mut saved: *mut Credential = null_mut();
++        if CredReadW(name.as_ptr(), 1, 0, &mut saved) == 0 || saved.is_null() { return None }
++        let c = &*saved;
++        let result = if c.bytes <= 2000 && !c.blob.is_null() {
++            let b = std::slice::from_raw_parts(c.blob, c.bytes as usize);
++            if !b.is_empty() && b.iter().all(u8::is_ascii_graphic) { String::from_utf8(b.to_vec()).ok() } else { None }
++        } else { None };
++        if !c.blob.is_null() { for i in 0..c.bytes as usize { write_volatile(c.blob.add(i), 0); } }
++        CredFree(saved.cast());
++        result
++    }
++}
++pub fn put(id: &str, key: &str, value: &str) -> bool {
++    let Some(mut name) = target(id, key) else { return false };
++    if value.len() > 2000 || !value.bytes().all(|c| c.is_ascii_graphic()) { return false }
++    let mut user = wide(id);
++    let c = Credential { flags: 0, kind: 1, target: name.as_mut_ptr(), comment: null_mut(), written: [0; 2], bytes: value.len() as u32, blob: value.as_ptr() as *mut u8, persist: 2, count: 0, attributes: null_mut(), alias: null_mut(), user: user.as_mut_ptr() };
++    unsafe { CredWriteW(&c, 0) != 0 }
++}
++pub fn remove(id: &str, key: &str) -> bool {
++    let Some(name) = target(id, key) else { return false };
++    unsafe { if CredDeleteW(name.as_ptr(), 1, 0) != 0 { return true } }
++    // A missing record is already clear. If deletion is denied, invalidate it.
++    get(id, key).is_none() || put(id, key, "")
++}
++pub fn encode(s: &str) -> String {
++    let mut out = String::new();
++    for b in s.bytes() { if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { out.push(b as char) } else { out += &format!("%{b:02X}") } }
++    out
++}
++
++#[cfg(test)] mod tests {
++    use super::*;
++    #[test] fn records_are_namespaced_and_inputs_are_bounded() {
++        assert_ne!(target("one", "account"), target("two", "account"));
++        assert!(target("../one", "account").is_none());
++        assert!(target("one", "../../other").is_none());
++        assert!(!put("one", "account", &"x".repeat(2001)));
++        assert!(!put("one", "account", "a\r\nb"));
++        assert_eq!(encode("Ellis & +"), "Ellis%20%26%20%2B");
++    }
++}
+diff --git a/src/plug/http.rs b/src/plug/http.rs
+index d2bd3fc..6ebb87e 100644
+--- a/src/plug/http.rs
++++ b/src/plug/http.rs
+@@ -35,10 +35,15 @@ impl Drop for Handle { fn drop(&mut self) { if !self.0.is_null() { unsafe { WinH
+ /// `host` may be "localhost:port", which goes there without encryption, if RCL_PLUGINS_DEV is set: for makers and tests.
+ /// `post` is JSON text. The answer's status and body; None when there was none in time, or more than `most` bytes.
+ pub fn request(host: &str, path: &str, post: Option<&str>, token: &str, most: usize, secs: u64) -> Option<(u32, Vec<u8>)> {
++    request_kind(host, path, post, token, most, secs, if post.is_some() { 1 } else { 0 })
++}
++/// 0 GET, 1 JSON POST, 2 form POST, 3 DELETE. The caller validates the host.
++pub fn request_kind(host: &str, path: &str, post: Option<&str>, token: &str, most: usize, secs: u64, kind: u8) -> Option<(u32, Vec<u8>)> {
++    if kind > 3 { return None }
+     let end = Instant::now() + Duration::from_secs(secs);
+     let (name, port, safe) = match host.strip_prefix("localhost:") { Some(p) => { std::env::var_os("RCL_PLUGINS_DEV")?; ("127.0.0.1", p.parse().ok()?, false) } None => (host, 443, true) };
+     let mut head = String::from("Accept: application/json\r\n");
+-    if post.is_some() { head += "Content-Type: application/json\r\n" }
++    if post.is_some() { head += if kind == 2 { "Content-Type: application/x-www-form-urlencoded\r\n" } else { "Content-Type: application/json\r\n" } }
+     if !token.is_empty() { head += &format!("Authorization: Bearer {token}\r\n") }
+     unsafe {
+         let s = Handle(WinHttpOpen(wide("RCL").as_ptr(), if safe { 4 } else { 1 }, null(), null(), 0));
+@@ -46,7 +51,7 @@ pub fn request(host: &str, path: &str, post: Option<&str>, token: &str, most: us
+         WinHttpSetTimeouts(s.0, 5000, 5000, 5000, 1000 * secs.min(15) as i32);
+         let c = Handle(WinHttpConnect(s.0, wide(name).as_ptr(), port, 0));
+         if c.0.is_null() { return None }
+-        let r = Handle(WinHttpOpenRequest(c.0, wide(if post.is_some() { "POST" } else { "GET" }).as_ptr(), wide(path).as_ptr(), null(), null(), null(), if safe { 0x800000 } else { 0 }));
++        let r = Handle(WinHttpOpenRequest(c.0, wide(if kind == 3 { "DELETE" } else if post.is_some() { "POST" } else { "GET" }).as_ptr(), wide(path).as_ptr(), null(), null(), null(), if safe { 0x800000 } else { 0 }));
+         // cookies, redirects and sign-ins off
+         if r.0.is_null() || WinHttpSetOption(r.0, 63, &7, 4) == 0 { return None }
+         let (h, b) = (wide(&head), post.unwrap_or("").as_bytes());
+@@ -114,7 +119,7 @@ impl List {
+         for e in j.get("plugins").list().iter().take(2000) {
+             let s = |k: &str, n: usize| plain(e.get(k).str(), n);
+             let x = Entry { id: s("id", 40), name: s("name", 40), version: s("version", 30), author: s("author", 80), summary: s("summary", 160), sha: s("sha256", 64), size: e.get("size").num() as usize, reviewed: *e.get("ranked") == Json::Bool(true) };
+-            if *e.get("api") == Json::Num(API) && id_ok(&x.id) && version(&x.version).is_some() && unhex(&x.sha).is_some_and(|h| h.len() == 32) && (1..=8_000_000).contains(&x.size) && !o.all.iter().any(|y| y.id == x.id) { o.all.push(x) }
++            if matches!(e.get("api"), Json::Num(n) if *n == API || *n == 2.0) && id_ok(&x.id) && version(&x.version).is_some() && unhex(&x.sha).is_some_and(|h| h.len() == 32) && (1..=8_000_000).contains(&x.size) && !o.all.iter().any(|y| y.id == x.id) { o.all.push(x) }
+         }
+         o.all.sort_by_key(|e| e.name.to_lowercase());
+         Some(o)
+diff --git a/src/plug/look.rs b/src/plug/look.rs
+index 471ba5c..e85eac1 100644
+--- a/src/plug/look.rs
++++ b/src/plug/look.rs
+@@ -63,10 +63,14 @@ fn menus(b: &[u8]) -> Result<String, String> {
+         let ok = !w.is_empty() && w.iter().all(|x| !x.is_empty()) && (w[0] == "=" || inside) && match (w[0], w.len()) {
+             ("=", 3) => id(w[1]) && !w[1].starts_with("plug"), ("=", 4) => id(w[1]) && !w[1].starts_with("plug") && number(w[3]).is_some_and(|x| x.abs() <= 1.0),
+             (">", 3) => id(w[1]), ("gap", 1) => true,
++            ("corner", 4) => w[1].strip_prefix("plug:").and_then(|p| p.split_once(':')).is_some_and(|(a, b)| id_ok(a) && key_ok(b)),
+             ("!", 4) => DO.contains(&w[1]) || w[1].strip_prefix("looks:").is_some_and(id_ok) || w[1].strip_prefix("plug:").is_some_and(|p| { let (a, b) = p.split_once(':').unwrap_or((p, "")); id_ok(a) && (b.is_empty() || key_ok(b)) }),
+             ("t", 4) => set(w[1]), ("c", 4) => w[1].starts_with("COLOR_") && set(w[1]), ("w", 4) => w[1] == "WINDOW_SIZE",
+             ("x" | "C", 5) => set(w[1]) && w[2].parse::<usize>().is_ok_and(|n| (1..=1000).contains(&n)),
+             ("i" | "r", 7) => set(w[1]) && matches!((number(w[2]), number(w[3]), number(w[4])), (Some(a), Some(b), Some(s)) if a < b && s > 0.0),
++            ("q", 5) => id_ok(w[1]) && key_ok(w[2]),
++            ("v", 6..=45) => id_ok(w[1]) && key_ok(w[2]) && w[5..].iter().all(|x| x.split_once(':').is_some_and(|(v,k)| key_ok(v) && key_ok(k))),
++            ("p", 6..=45) => id_ok(w[1]) && key_ok(w[2]) && w[5..].iter().all(|x| x.split_once(':').is_some_and(|(v, k)| key_ok(v) && key_ok(k))),
+             ("s", 5..=60) => set(w[1]) && w[4..].iter().all(|x| x.split_once(':').is_some_and(|(a, b)| !a.is_empty() && !b.is_empty())),
+             _ => false,
+         };
+@@ -114,11 +118,17 @@ pub fn apply(l: &mut Look, all: &[&Plugin], cfg: &Cfg, r: &mut Renderer) {
+         }
+         if let Some(f) = f { now.insert(n.to_string(), f.0); }
+     }
++    let bank = find("sound.json");
++    let changed_bank = bank.as_ref().map(|f| &f.0) != l.from.get("sound_bank");
++    let mode = bank.as_ref().and_then(|f| sound_bank(f.1).ok());
+     for (i, n) in SOUNDS.iter().enumerate() {
+         let f = find(&format!("sound/{n}.wav"));
+-        if f.as_ref().map(|f| &f.0) != l.from.get(*n) { audio::skin(i, f.as_ref().and_then(|f| wav(f.1).ok())) }
++        if changed_bank || f.as_ref().map(|f| &f.0) != l.from.get(*n) {
++            audio::skin(i, match mode { Some("original") => None, Some("silent") => Some((vec![0.0; 32], 22050.0)), _ => f.as_ref().and_then(|f| wav(f.1).ok()) })
++        }
+         if let Some(f) = f { now.insert(n.to_string(), f.0); }
+     }
++    if let Some(bank) = bank { now.insert("sound_bank".into(), bank.0); }
+     for (i, n) in arena::MODELS.iter().enumerate() {
+         let f = [".obj", ".mod"].iter().find_map(|e| find(&format!("models/{n}{e}")));
+         if f.as_ref().map(|f| &f.0) != l.from.get(&format!("model {n}")) { r.shape(i, f.as_ref().and_then(|f| arena::shape(i, &f.0, f.1).ok())) }
+@@ -131,10 +141,13 @@ pub fn apply(l: &mut Look, all: &[&Plugin], cfg: &Cfg, r: &mut Renderer) {
+     for p in all {
+         if let Some(b) = p.files.get("language.txt") { words.extend(language(b).unwrap_or_default()) }
+         if let Some(b) = p.files.get("menus.txt") { table += &menus(b).unwrap_or_default() }
+-        for n in std::iter::once("style.json".to_string()).chain(p.chosen(cfg).into_iter().map(|c| format!("presets/{c}/style.json"))) { if let Some(s) = p.files.get(&n).and_then(|b| super::pack::style(b).ok()) { for (k, c) in s.colors { style.colors.retain(|x| x.0 != k); style.colors.push((k, c)) } style.mouse = s.mouse.or(style.mouse); style.left = s.left.or(style.left); style.proportional = s.proportional.or(style.proportional); style.rows = s.rows.or(style.rows); style.lower = s.lower.or(style.lower); style.sliders = s.sliders.or(style.sliders); style.heading = s.heading.or(style.heading); style.edge = s.edge.or(style.edge); } }
++        for n in std::iter::once("style.json".to_string()).chain(p.chosen(cfg).into_iter().map(|c| format!("presets/{c}/style.json"))) { if let Some(s) = p.files.get(&n).and_then(|b| super::pack::style(b).ok()) { for (k, c) in s.colors { style.colors.retain(|x| x.0 != k); style.colors.push((k, c)) } style.mouse = s.mouse.or(style.mouse); style.left = s.left.or(style.left); style.proportional = s.proportional.or(style.proportional); style.rows = s.rows.or(style.rows); style.lower = s.lower.or(style.lower); style.sliders = s.sliders.or(style.sliders); style.heading = s.heading.or(style.heading); style.edge = s.edge.or(style.edge); style.layout = s.layout.or(style.layout); style.screens.extend(s.screens); style.subtitle = s.subtitle.or(style.subtitle); } }
+     }
+     // the letters' widths come from the pictures of the font that counts now
+     crate::text::proportional(if style.proportional == Some(true) { r.fonts([0, 1].map(|i| find(&format!("textures/{}.png", PICTURES[i])).and_then(|f| png(f.1).ok()))) } else { None });
++    let metrics = if style.proportional == Some(true) { find("font.json").and_then(|f| font_metrics(f.1).ok()) } else { None };
++    r.font_sampling(metrics.is_some());
++    crate::text::font_metrics(metrics);
+     let own = words.is_empty() && table.is_empty() && style == Style::default();
+     if own && l.own { return }
+     l.own = own;
+diff --git a/src/plug/mod.rs b/src/plug/mod.rs
+index 1d2f91d..47c09be 100644
+--- a/src/plug/mod.rs
++++ b/src/plug/mod.rs
+@@ -1,6 +1,6 @@
+ //! Plugins: what is installed, what of it runs, and when it is switched off. The rules are in PLUGINS.md.
+ //! With none installed nothing in here runs but a look for the folder at the start.
+-pub mod app; pub mod http; pub mod json; pub mod look; pub mod pack; pub mod script;
++pub mod credentials; pub mod app; pub mod http; pub mod json; pub mod look; pub mod pack; pub mod script;
+ use crate::cfg::Cfg;
+ use http::*;
+ use json::Json;
+@@ -14,7 +14,7 @@ pub fn group(p: &str) -> (&str, &str) { p.split_once('.').unwrap_or(("", p)) }
+ pub struct Plugin {
+     pub host: Host, pub files: Rc<Files>, pub sha: String, pub presets: Vec<String>,
+     /// a maker's folder, not a package; what is wrong with it; the player wants it; it runs
+-    pub folder: bool, pub why: String, pub on: bool, pub running: bool,
++    pub folder: bool, pub why: String, pub on: bool, pub running: bool, pub failed_hook: String,
+     /// stopped until the player switches it on again, or the next start
+     failed: bool, script: Option<Script>, frames: u32, spent: f64, waiting: u32, sent: Vec<f64>, turn: i32,
+ }
+@@ -38,7 +38,7 @@ pub fn check(path: &str) -> Result<(), String> {
+     let r = Plugin::read(&id, f, String::new(), false);
+     if r.why.is_empty() { Ok(()) } else { Err(r.why) }
+ }
+-enum News { List(Result<(List, Vec<u8>), String>), Package(Entry, Result<Vec<u8>, String>), Web(String, i32, i32, Option<(u32, Vec<u8>)>) }
++enum News { List(Result<(List, Vec<u8>), String>), Package(Entry, Result<Vec<u8>, String>), Web(String, i32, i32, bool, Option<(u32, Vec<u8>)>) }
+ /// Where the game stands, for what may run now.
+ #[derive(Clone, Copy, PartialEq, Debug)]
+ pub struct Place { pub game: bool, pub online: bool, pub level: i32, pub between: bool }
+@@ -144,7 +144,7 @@ impl Plugins {
+         let dir = self.dir.clone();
+         let p = &mut self.all[i];
+         let id = p.host.info.id.clone();
+-        p.running = true; p.frames = 0; p.spent = 0.0; p.sent.clear(); p.waiting = 0; self.turn += 1; p.turn = self.turn;
++        p.running = true; p.failed_hook.clear(); p.frames = 0; p.spent = 0.0; p.sent.clear(); p.waiting = 0; self.turn += 1; p.turn = self.turn;
+         self.relook = true; self.changed = true; self.live = true;
+         let Some(code) = p.files.get("main.lua").cloned() else { return };
+         p.host.settings.clear(); p.host.changed = false;
+@@ -153,7 +153,7 @@ impl Plugins {
+         let Some(s) = Script::new(&p.host.info) else { return self.stop(i, "there was no memory for it") };
+         let ok = s.load(&mut p.host, &code, 0.05);
+         p.script = Some(s);
+-        if !ok { return self.fail(i) }
++        if !ok { p.failed_hook = "load".into(); return self.fail(i) }
+         self.call(i, At::Anywhere, c"on_load", &[]);
+     }
+     fn fail(&mut self, i: usize) { let why = self.all[i].script.as_ref().map_or(String::new(), |s| s.reason()); self.all[i].failed = true; self.stop(i, &why) }
+@@ -182,14 +182,15 @@ impl Plugins {
+         p.host.snap = self.snap.clone();
+         let secs = if f == Some(c"on_load") { 0.05 } else { CALL };
+         let got = s.call(&mut p.host, at, f, r, args, secs);
++        if got.is_none() { p.failed_hook = f.map_or_else(|| "callback".into(), |f| f.to_string_lossy().into_owned()); }
+         let (id, asks) = (p.host.info.id.clone(), std::mem::take(&mut p.host.asks));
+-        for a in asks { match a { Ask::Web { post, host, path, token, call } => self.web(i, post, host, path, token, call), a => if self.asks.len() < 200 { self.asks.push((id.clone(), a)) } } }
++        for a in asks { match a { Ask::Web { post, host, path, token, call, kind, gesture } => self.web(i, post, host, path, token, call, kind, gesture), a => if self.asks.len() < 200 { self.asks.push((id.clone(), a)) } } }
+         if got.is_none() { self.fail(i) }
+         got
+     }
+     /// Calls a hook of every plugin that has it.
+     pub fn every(&mut self, f: &CStr, args: &[Arg]) { for id in self.order.clone() { if let Some(i) = self.find(&id) { self.call(i, At::Anywhere, f, args); } } }
+-    pub fn one(&mut self, i: usize, f: &CStr, args: &[Arg]) { self.call(i, At::Anywhere, f, args); }
++    pub fn setting(&mut self, i: usize, key: &str) { self.call(i, At::Settings, c"on_settings", &[Arg::Str(key)]); }
+     /// A line of chat as the plugins want it; None hides it.
+     pub fn chat(&mut self, name: &str, line: String) -> Option<String> {
+         let mut l = line;
+@@ -200,7 +201,7 @@ impl Plugins {
+     pub fn draw(&mut self, f: &CStr) -> Vec<(String, Rc<Files>, Vec<Draw>)> {
+         let mut o = vec![];
+         for id in self.order.clone() { if let Some(i) = self.find(&id).filter(|i| self.all[*i].host.info.may("hud")) {
+-            self.all[i].host.draw.clear();
++            self.all[i].host.draw.clear(); self.all[i].host.regions.clear();
+             if self.call(i, At::Frame, f, &[]).is_some() { let p = &mut self.all[i]; let d = std::mem::take(&mut p.host.draw); if !d.is_empty() { o.push((id, p.files.clone(), d)) } }
+         } }
+         o
+@@ -211,20 +212,20 @@ impl Plugins {
+         for r in std::mem::take(&mut self.all[i].host.rows) { if let (Row::Button(_, f), Some(s)) = (r, &self.all[i].script) { s.unref(f) } }
+         self.call(i, At::Page, c"on_menu", &[Arg::Str(page)])?;
+         // the functions behind the buttons stay with the host until the page is built again
+-        Some(self.all[i].host.rows.iter().map(|r| match r { Row::Text(a) => Row::Text(a.clone()), Row::Button(a, f) => Row::Button(a.clone(), *f), Row::Page(a, b) => Row::Page(a.clone(), b.clone()), Row::Toggle(a, b) => Row::Toggle(a.clone(), b.clone()), Row::Num(a, b, c, d, e) => Row::Num(a.clone(), b.clone(), *c, *d, *e), Row::Choice(a, b, c) => Row::Choice(a.clone(), b.clone(), c.clone()), Row::Input(a, b, c) => Row::Input(a.clone(), b.clone(), *c), Row::Key(a) => Row::Key(a.clone()) }).collect())
++        Some(self.all[i].host.rows.iter().map(|r| match r { Row::Canvas => Row::Canvas, Row::Gap => Row::Gap, Row::Heading(a) => Row::Heading(a.clone()), Row::Text(a) => Row::Text(a.clone()), Row::Button(a, f) => Row::Button(a.clone(), *f), Row::Page(a, b) => Row::Page(a.clone(), b.clone()), Row::Toggle(a, b) => Row::Toggle(a.clone(), b.clone()), Row::Num(a, b, c, d, e) => Row::Num(a.clone(), b.clone(), *c, *d, *e), Row::Choice(a, b, c) => Row::Choice(a.clone(), b.clone(), c.clone()), Row::Input(a, b, c) => Row::Input(a.clone(), b.clone(), *c), Row::Key(a) => Row::Key(a.clone()) }).collect())
+     }
+     pub fn press(&mut self, id: &str, f: i32) { if let Some(i) = self.find(id) { if self.all[i].host.rows.iter().any(|r| matches!(r, Row::Button(_, x) if *x == f)) { self.call_any(i, At::Press, None, f, &[]); self.changed = true } } }
+     pub fn action(&mut self, id: &str, a: &str) { if let Some(i) = self.find(id) { if self.all[i].host.info.actions.iter().any(|x| x.0 == a) { self.call(i, At::Press, c"on_action", &[Arg::Str(a)]); } } }
+ 
+-    fn web(&mut self, i: usize, post: Option<String>, host: String, path: String, token: String, call: i32) {
++    fn web(&mut self, i: usize, post: Option<String>, host: String, path: String, token: String, call: i32, kind: u8, gesture: bool) {
+         let p = &mut self.all[i];
+         let now = rcl_now_secs();
+         p.sent.retain(|t| now - t < 60.0);
+         let (tx, id, turn) = (self.tx.clone(), p.host.info.id.clone(), p.turn);
+         // too many: answered like a site that is not there
+-        if p.waiting >= 4 || p.sent.len() >= 60 { p.waiting += 1; let _ = tx.send(News::Web(id, turn, call, None)); return }
++        if p.waiting >= 4 || p.sent.len() >= 60 { p.waiting += 1; let _ = tx.send(News::Web(id, turn, call, gesture, None)); return }
+         p.waiting += 1; p.sent.push(now);
+-        std::thread::spawn(move || { let r = request(&host, &path, post.as_deref(), &token, 512 << 10, 15); let _ = tx.send(News::Web(id, turn, call, r)); });
++        std::thread::spawn(move || { let r = request_kind(&host, &path, post.as_deref(), &token, 512 << 10, 15, kind); let _ = tx.send(News::Web(id, turn, call, gesture, r)); });
+     }
+     pub fn refresh(&mut self, again: bool) {
+         let now = rcl_now_secs();
+@@ -249,10 +250,10 @@ impl Plugins {
+     /// Answers of the threads.
+     pub fn poll(&mut self) {
+         while let Ok(n) = self.rx.try_recv() { match n {
+-            News::Web(id, turn, call, r) => if let Some(i) = self.find(&id).filter(|i| self.all[*i].running && self.all[*i].turn == turn) {
++            News::Web(id, turn, call, gesture, r) => if let Some(i) = self.find(&id).filter(|i| self.all[*i].running && self.all[*i].turn == turn) {
+                 self.all[i].waiting = self.all[i].waiting.saturating_sub(1);
+                 let (code, body) = r.unwrap_or((0, vec![]));
+-                self.call_any(i, At::Anywhere, None, call, &[Arg::Num(code as f64), Arg::Bytes(&body)]);
++                self.call_any(i, if gesture { At::ReplyPress } else { At::Anywhere }, None, call, &[Arg::Num(code as f64), Arg::Bytes(&body)]);
+                 if let Some(s) = &self.all[i].script { s.unref(call) }
+             },
+             News::List(r) => { self.busy = false; self.changed = true; self.note.clear(); match r { Ok((l, b)) => { self.list = l; let _ = std::fs::create_dir_all(&self.dir); write(&self.dir.join("list.txt"), &b); } Err(e) => self.note = e } }
+diff --git a/src/plug/pack.rs b/src/plug/pack.rs
+index a55b6c0..5ad0b5f 100644
+--- a/src/plug/pack.rs
++++ b/src/plug/pack.rs
+@@ -2,8 +2,8 @@
+ use super::json::Json;
+ use std::collections::BTreeMap;
+ 
+-pub const API: f64 = 2.0;
+-const MOST_FILES: usize = 256;
++pub const API: f64 = 3.0;
++const MOST_FILES: usize = 512;
+ const MOST_PACKED: usize = 8_000_000;
+ const MOST_UNPACKED: usize = 32_000_000;
+ pub type Files = BTreeMap<String, Vec<u8>>;
+@@ -104,7 +104,7 @@ pub fn unzip(b: &[u8]) -> R<Files> {
+     let n = u16(end + 10)?;
+     let mut at = u32(end + 16)?;
+     if u16(end + 4)? != 0 || u16(end + 6)? != 0 || u16(end + 8)? != n { return Err(bad()) }
+-    if n > MOST_FILES { return Err("the package has more than 256 files".into()) }
++    if n > MOST_FILES { return Err("the package has more than 512 files".into()) }
+     let (mut o, mut seen, mut total) = (Files::new(), std::collections::BTreeSet::new(), 0);
+     for _ in 0..n {
+         if at > end || !b[at..end].starts_with(b"PK\x01\x02") { return Err(bad()) }
+@@ -140,7 +140,7 @@ pub fn folder(dir: &std::path::Path) -> R<Files> {
+             if m.is_dir() { todo.push((e.path(), name + "/")); continue }
+             if !m.is_file() { continue }
+             total += m.len() as usize;
+-            if o.len() >= MOST_FILES || total > MOST_UNPACKED { return Err("it has more than 256 files or 32 MB".into()) }
++            if o.len() >= MOST_FILES || total > MOST_UNPACKED { return Err("it has more than 512 files or 32 MB".into()) }
+             o.insert(name, std::fs::read(e.path()).map_err(|e| e.to_string())?);
+         }
+     }
+@@ -210,9 +210,9 @@ pub fn wav(b: &[u8]) -> R<(Vec<f32>, f64)> {
+ }
+ 
+ // ---- plugin.json ----
+-pub const MAY: [(&str, &str); 11] = [
++pub const MAY: [(&str, &str); 12] = [
+     ("hud", "draw over the game and the menus"), ("game", "see what the score table and your gauges show"), ("chat", "read, change and hide chat lines"), ("menu", "add pages to the menu"), ("settings", "remember its own settings"),
+-    ("sound", "play its sounds"), ("web", "use the internet, only at"), ("join", "take you to a server when you press its button or key"), ("server", "know which server you are on, and the ticket it gave you"),
++    ("credentials", "store and read its own sign-in in Windows Credential Manager"), ("sound", "play its sounds"), ("web", "use the internet, only at"), ("join", "take you to a server when you press its button or key"), ("server", "know which server you are on, and the ticket it gave you"),
+     ("config", "change settings beyond how the game looks and sounds, with its presets"),
+     ("practice", "see every cycle, in local games only"),
+ ];
+@@ -242,7 +242,7 @@ pub fn wants(s: &str) -> Vec<(String, String)> { s.split(',').filter_map(|w| { l
+ pub fn info(f: &Files, id: &str) -> R<Info> {
+     let j = f.get("plugin.json").filter(|b| b.len() <= 16000).and_then(|b| Json::parse(b)).filter(|j| matches!(j, Json::Obj(_))).ok_or("its plugin.json is missing or cannot be read")?;
+     if !id_ok(id) || j.get("id").str() != id { return Err("its id is not allowed, or not the file's name".into()) }
+-    if *j.get("api") != Json::Num(API) { return Err("it was made for another version of the client".into()) }
++    if *j.get("api") != Json::Num(API) && *j.get("api") != Json::Num(2.0) { return Err("it was made for another version of the client".into()) }
+     let mut o = Info { id: id.into(), version: j.get("version").str().into(), ..Default::default() };
+     if version(&o.version).is_none() { return Err("its version is not three plain numbers".into()) }
+     for (k, most, to) in [("name", 40, &mut o.name), ("author", 80, &mut o.author), ("licence", 80, &mut o.licence), ("summary", 160, &mut o.summary)] {
+@@ -266,17 +266,84 @@ pub fn info(f: &Files, id: &str) -> R<Info> {
+         let last = n.rsplit('/').next().unwrap_or("");
+         if n.ends_with(".png") { let p = png(b).map_err(of)?; dots += p.0 * p.1; if dots > 32 << 20 { return Err("its pictures are too large together".into()) } } else if n.ends_with(".wav") { wav(b).map_err(of)?; } else if last == "style.json" { style(b).map_err(of)?; } else if last == "arena.json" { crate::arena::read(b).map_err(of)?; }
+         else if n == "language.txt" { language(b).map_err(of)?; }
++        else if last == "sound.json" { sound_bank(b).map_err(of)?; }
++        else if n == "font.json" { font_metrics(b).map_err(of)?; }
+     }
+     Ok(o)
+ }
++pub fn sound_bank(b: &[u8]) -> R<&'static str> {
++    let j = Json::parse(b).ok_or("invalid sound bank")?;
++    match j.get("bank").str() { "original" => Ok("original"), "silent" => Ok("silent"), _ => Err("sound bank must be original or silent".into()) }
++}
++/// Optional advances exported from the source font, not guessed from its ink.
++pub struct FontMetrics { pub glyphs: Box<[(f32, f32); 256]>, pub aspect: f32, pub size: (f32, f32), pub height_scale: f32, pub top_offset: f32 }
++pub fn font_metrics(b: &[u8]) -> R<FontMetrics> {
++    let j = Json::parse(b).ok_or("invalid font metrics")?;
++    let number = |j: &Json| match j { Json::Num(n) if n.is_finite() => Some(*n as f32), _ => None };
++    let aspect = number(j.get("cell_aspect")).filter(|n| (0.25..=2.0).contains(n)).ok_or("invalid cell aspect")?;
++    let w = number(j.get("width")).filter(|n| *n >= 256.0 && *n <= 2048.0 && *n % 16.0 == 0.0).ok_or("invalid font width")?;
++    let h = number(j.get("height")).filter(|n| *n >= 128.0 && *n <= 2048.0 && *n % 8.0 == 0.0).ok_or("invalid font height")?;
++    let height_scale = match j.get("height_scale") { Json::Null => 1.0, v => number(v).filter(|n| (0.5..=4.0).contains(n)).ok_or("invalid font height scale")? };
++    let top_offset = match j.get("top_offset") { Json::Null => 0.0, v => number(v).filter(|n| (-1.0..=1.0).contains(n)).ok_or("invalid font top offset")? };
++    if ((w / 16.0) / (h / 8.0) - aspect).abs() > 0.001 { return Err("font cell aspect does not match its dimensions".into()) }
++    let Json::List(g) = j.get("glyphs") else { return Err("missing glyph metrics".into()) };
++    if g.len() != 256 { return Err("256 glyph metrics required".into()) }
++    let mut glyphs = Box::new([(0.0, 0.0); 256]);
++    for (i, g) in g.iter().enumerate() {
++        let Json::List(g) = g else { return Err("invalid glyph metric".into()) };
++        if g.len() != 2 { return Err("glyph metric requires offset and advance".into()) }
++        let a = number(&g[0]).filter(|a| (-2.0..=2.0).contains(a)).ok_or("invalid glyph offset")?;
++        let n = number(&g[1]).filter(|n| (0.0..=4.0).contains(n)).ok_or("invalid glyph advance")?;
++        glyphs[i] = (a, n);
++    }
++    Ok(FontMetrics { glyphs, aspect, size: (w, h), height_scale, top_offset })
++}
+ #[derive(Clone, Default, PartialEq, Debug)]
+-pub struct Style { pub colors: Vec<(String, [f32; 3])>, pub mouse: Option<bool>, pub left: Option<bool>, pub proportional: Option<bool>, pub rows: Option<f32>, pub lower: Option<bool>, pub sliders: Option<bool>, pub heading: Option<f32>, pub edge: Option<f32> }
++pub struct Style { pub colors: Vec<(String, [f32; 3])>, pub mouse: Option<bool>, pub left: Option<bool>, pub proportional: Option<bool>, pub rows: Option<f32>, pub lower: Option<bool>, pub sliders: Option<bool>, pub heading: Option<f32>, pub edge: Option<f32>, pub layout: Option<Layout>, pub screens: std::collections::BTreeMap<String, Layout>, pub subtitle: Option<String> }
++/// Menu coordinates use -1..1. Typography is independent of row spacing.
++#[derive(Clone, Copy, PartialEq, Debug)]
++pub struct Layout {
++    pub left: f32, pub top: f32, pub bottom: f32, pub row_gap: f32, pub group_gap: f32,
++    pub text_size: f32, pub primary_size: f32, pub title_size: f32, pub title_y: f32,
++    pub subtitle_size: f32, pub value_column: f32, pub help_x: f32, pub help_y: f32, pub help_size: f32,
++    pub enter_rate: f32, pub focus_rate: f32, pub enter_offset: f32,
++}
++impl Default for Layout {
++    fn default() -> Self { Self { left: -0.55, top: 0.60, bottom: -0.545, row_gap: 0.078, group_gap: 0.04, text_size: 0.078, primary_size: 0.11, title_size: 0.0936, title_y: 0.7936, subtitle_size: 0.058, value_column: 0.70, help_x: -0.95, help_y: -0.64, help_size: 0.043, enter_rate: 9.0, focus_rate: 20.0, enter_offset: 0.025 } }
++}
++fn layout(j: &Json, mut l: Layout) -> R<Layout> {
++    let Json::Obj(v) = j else { return Err("layout must be an object".into()) };
++    for (k, v) in v {
++        let Json::Num(n) = v else { return Err(format!("layout {k} must be a number")) };
++        let (to, lo, hi) = match k.as_str() {
++            "left" => (&mut l.left, -0.95, 0.3), "top" => (&mut l.top, -0.5, 0.8), "bottom" => (&mut l.bottom, -0.85, 0.4),
++            "row_gap" => (&mut l.row_gap, 0.04, 0.25), "group_gap" => (&mut l.group_gap, 0.0, 0.25),
++            "text_size" => (&mut l.text_size, 0.025, 0.15), "primary_size" => (&mut l.primary_size, 0.025, 0.25),
++            "title_size" => (&mut l.title_size, 0.03, 0.3), "title_y" => (&mut l.title_y, -0.4, 0.9),
++            "subtitle_size" => (&mut l.subtitle_size, 0.025, 0.10), "value_column" => (&mut l.value_column, 0.15, 1.2),
++            "help_x" => (&mut l.help_x, -0.95, 0.3), "help_y" => (&mut l.help_y, -0.95, 0.8), "help_size" => (&mut l.help_size, 0.025, 0.10),
++            "enter_rate" => (&mut l.enter_rate, 1.0, 60.0), "focus_rate" => (&mut l.focus_rate, 1.0, 60.0), "enter_offset" => (&mut l.enter_offset, 0.0, 0.1),
++            _ => return Err(format!("there is no layout {k}")),
++        };
++        if !n.is_finite() || !(lo..=hi).contains(n) { return Err(format!("layout {k} is outside {lo} to {hi}")) }
++        *to = *n as f32;
++    }
++    if l.bottom >= l.top { return Err("layout bottom must be below top".into()) }
++    Ok(l)
++}
+ pub const COLORS: [&str; 8] = ["mark", "title", "text", "selected", "help", "arrows", "panel", "bar"];
+ pub fn color(s: &str) -> Option<[f32; 3]> { let h = s.strip_prefix('#').filter(|h| h.len() == 6 && h.bytes().all(|c| c.is_ascii_hexdigit()))?; let n = u32::from_str_radix(h, 16).ok()?; Some([16, 8, 0].map(|k| (n >> k & 255) as f32 / 255.0)) }
+ pub fn style(b: &[u8]) -> R<Style> {
+     let Some(Json::Obj(v)) = Json::parse(b) else { return Err("cannot be read".into()) };
+     let mut o = Style::default();
++    if let Some((_, v)) = v.iter().find(|(k, _)| k == "layout") { o.layout = Some(layout(v, Layout::default())?); }
++    if let Some((_, Json::Obj(screens))) = v.iter().find(|(k, _)| k == "screens") {
++        if screens.len() > 80 || o.layout.is_none() { return Err("screens requires layout and at most 80 menus".into()) }
++        for (name, v) in screens { if name.len() > 80 || name.chars().any(char::is_control) { return Err("invalid screen name".into()) } o.screens.insert(name.clone(), layout(v, o.layout.unwrap())?); }
++    }
+     for (k, v) in v { match v { Json::Bool(m) if k == "mouse" => o.mouse = Some(m), Json::Bool(m) if k == "left" => o.left = Some(m), Json::Bool(m) if k == "proportional" => o.proportional = Some(m), Json::Bool(m) if k == "lower" => o.lower = Some(m), Json::Bool(m) if k == "sliders" => o.sliders = Some(m),
++        Json::Obj(_) if k == "layout" || k == "screens" => {},
++        Json::Str(s) if k == "subtitle" && s.len() <= 60 && !s.chars().any(char::is_control) => o.subtitle = Some(plain(&s, 60)),
+         Json::Num(n) if k == "heading" => { if !(1.0..=4.0).contains(&n) { return Err("heading is a number from 1 to 4".into()) } o.heading = Some(n as f32) }
+         Json::Num(n) if k == "edge" => { if !(0.02..=0.4).contains(&n) { return Err("edge is a number from 0.02 to 0.4".into()) } o.edge = Some(n as f32) }
+         Json::Num(n) if k == "rows" => { if !(0.4..=1.5).contains(&n) { return Err("rows is a number from 0.4 to 1.5".into()) } o.rows = Some(n as f32) } Json::Str(s) if COLORS.contains(&&*k) => o.colors.push((k, color(&s).ok_or("a colour is \"#RRGGBB\"")?)), _ => return Err(format!("there is no {}", plain(&k, 40))) } }
+@@ -298,6 +365,29 @@ pub fn language(b: &[u8]) -> R<Vec<(String, String)>> {
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++    #[test] fn competitive_geometry_font_and_sound_data_are_bounded() {
++        let s = style(include_bytes!("../../plugins/modern-ui/style.json")).unwrap();
++        assert_eq!(s.screens["main"].left, -0.78);
++        for bad in [r#"{"layout":[]}"#, r#"{"layout":{"text_size":-1}}"#, r#"{"layout":{"left":1e999}}"#,
++            r#"{"layout":{"bottom":0.4,"top":0.3}}"#, r#"{"layout":{"text_size":"big"}}"#,
++            r#"{"screens":{"main":{}}}"#, r#"{"layout":{},"screens":[]}"#, r#"{"layout":{"unknown":1}}"#] {
++            assert!(style(bad.as_bytes()).is_err(), "{bad}");
++        }
++        let bytes = include_bytes!("../../plugins/modern-ui/font.json");
++        let font = font_metrics(bytes).unwrap(); assert_eq!(font.size, (2048.0,2048.0));
++        assert_eq!((font.height_scale, font.top_offset), (2.0, 0.25));
++        assert!(font.glyphs[b'W' as usize].1 > font.glyphs[b'i' as usize].1);
++        let text = std::str::from_utf8(bytes).unwrap();
++        for bad in [text.replace("\"cell_aspect\":0.5", "\"cell_aspect\":0"),
++            text.replace("\"height_scale\":2", "\"height_scale\":5"),
++            text.replace("\"top_offset\":0.25", "\"top_offset\":2"),
++            text.replace("2048", "2049"), text.replace("\"glyphs\":[", "\"glyphs\":[[0,99],"), "{}".into()] {
++            assert!(font_metrics(bad.as_bytes()).is_err());
++        }
++        assert_eq!(sound_bank(br#"{"bank":"original"}"#).unwrap(), "original");
++        assert_eq!(sound_bank(br#"{"bank":"silent"}"#).unwrap(), "silent");
++        for bad in [r#"{"bank":"unknown"}"#, r#"{"bank":0}"#, "{}", "[]"] { assert!(sound_bank(bad.as_bytes()).is_err()); }
++    }
+     #[test] fn pictures_read_as_windows_reads_them() {
+         for p in ["font", "font_extra", "font_s", "floor", "floor_a", "floor_b", "rim_wall", "dir_wall", "sky", "shadow", "cycle_body", "cycle_wheel"] {
+             let b = std::fs::read(format!("src/tex/{p}.png")).unwrap();
+diff --git a/src/plug/script.rs b/src/plug/script.rs
+index a60a5c5..5785eb2 100644
+--- a/src/plug/script.rs
++++ b/src/plug/script.rs
+@@ -18,27 +18,43 @@ extern "C" {
+ 
+ /// Where the script is while it runs: what it may do depends on it.
+ #[derive(Clone, Copy, PartialEq, Default)]
+-pub enum At { #[default] Anywhere, Frame, Page, Press }
+-pub enum Draw { Text(f32, f32, f32, String, [f32; 4]), Rect([f32; 4], [f32; 4]), Line([f32; 4], f32, [f32; 4]), Image(String, [f32; 4], f32) }
+-pub enum Row { Text(String), Button(String, i32), Page(String, String), Toggle(String, String), Num(String, String, f64, f64, f64), Choice(String, String, Vec<String>), Input(String, String, usize), Key(String) }
++pub enum At { #[default] Anywhere, Frame, Page, Press, Settings, ReplyPress }
++#[derive(Clone)]
++pub enum Draw { Gauge(f64, f64, (f64, f64, f64), bool, bool), Text(f32, f32, f32, String, [f32; 4]), Rect([f32; 4], [f32; 4]), Line([f32; 4], f32, [f32; 4]), Image(String, [f32; 4], [f32; 4]), Disc([f32; 3], [f32; 4]) }
++pub enum Row { Canvas, Gap, Heading(String), Text(String), Button(String, i32), Page(String, String), Toggle(String, String), Num(String, String, f64, f64, f64), Choice(String, String, Vec<String>), Input(String, String, usize), Key(String) }
+ /// What a script asks of the client; done once its call is over.
+-pub enum Ask { Log(String), Web { post: Option<String>, host: String, path: String, token: String, call: i32 }, Open(String), Join(String), Refresh, Play(String, f64) }
++pub enum Ask { Log(String), Web { post: Option<String>, host: String, path: String, token: String, call: i32, kind: u8, gesture: bool }, Open(String), Join(String), Refresh, Play(String, f64), Preset(String, String), Page(String), Back }
+ #[derive(Clone, Default)]
+-pub struct Me { pub name: String, pub alive: bool, pub score: i32, pub ping: f64, pub speed: f64, pub rubber: f64, pub rubber_max: f64, pub brakes: f64 }
++pub struct Me { pub id: u16, pub team: String, pub name: String, pub alive: bool, pub score: i32, pub ping: f64, pub speed: f64, pub rubber: f64, pub rubber_max: f64, pub brakes: f64 }
+ #[derive(Clone, Default)]
+-pub struct Player { pub name: String, pub team: String, pub color: [f32; 3], pub score: i32, pub alive: bool, pub own: bool, pub ping: f64 }
++pub struct Player { pub id: u16, pub life: u16, pub name: String, pub team: String, pub color: [f32; 3], pub score: i32, pub alive: bool, pub own: bool, pub ping: f64 }
+ #[derive(Clone, Default)]
+ pub struct Cycle { pub name: String, pub own: bool, pub alive: bool, pub x: f64, pub y: f64, pub dx: f64, pub dy: f64, pub speed: f64 }
++#[derive(Clone, Default)]
++pub struct Team { pub name: String, pub color: [f32; 3], pub score: i32 }
+ /// What scripts can see of the game, taken once a frame.
+ #[derive(Clone, Default)]
+-pub struct Snap { pub time: Option<f64>, pub me: Option<Me>, pub players: Vec<Player>, pub fps: u32, pub address: Option<String>, pub ticket: String, pub cycles: Option<Vec<Cycle>>, pub width: f32, pub running: Vec<String>, pub fastest: (f64, String), pub shows: Vec<&'static str>, pub scores: bool }
++pub struct Snap { pub time: Option<f64>, pub watched: Option<Me>, pub teams: Vec<Team>, pub me: Option<Me>, pub players: Vec<Player>, pub fps: u32, pub address: Option<String>, pub ticket: String, pub cycles: Option<Vec<Cycle>>, pub width: f32, pub running: Vec<String>, pub fastest: (f64, String), pub shows: Vec<&'static str>, pub scores: bool, pub presets: BTreeMap<String, String>, pub clock: f64, pub gauges: [(f64, f64, f64); 2], pub scale: f32, pub menu: String, pub selection_text: String, pub selection: String, pub motion: bool, pub selected: usize, pub corner: bool }
+ #[derive(Default)]
+-pub struct Host { pub info: Info, pub files: Rc<Files>, pub at: At, pub snap: Rc<Snap>, pub settings: BTreeMap<String, Json>, pub changed: bool, pub draw: Vec<Draw>, pub rows: Vec<Row>, pub asks: Vec<Ask>, pub replaces: std::collections::BTreeSet<String>, answer: Vec<u8> }
++pub struct Host { pub info: Info, pub files: Rc<Files>, pub at: At, pub snap: Rc<Snap>, pub settings: BTreeMap<String, Json>, pub changed: bool, pub draw: Vec<Draw>, pub regions: Vec<(usize, [f32; 4])>, pub rows: Vec<Row>, pub asks: Vec<Ask>, pub replaces: std::collections::BTreeSet<String>, answer: Vec<u8>, line_cache: std::collections::VecDeque<(String, Rc<Vec<[f32; 4]>>)>, ring_cache: Option<([f64;5], Rc<Vec<[f32;4]>>)>, frame_cache: Option<FrameCache> }
++struct FrameCache { key: String, menu: String, selected: usize, width: f32, scale: f32, draw: Vec<Draw>, regions: Vec<(usize, [f32; 4])> }
+ 
+ #[derive(Clone, Copy, PartialEq)]
+ #[repr(i32)]
+-enum F { Log, Has, Encode, Decode, Width, Height, Text, TextWidth, Rect, Line, Image, Time, Me, Players, Fps, Get, Set, MText, MButton, MPage, MToggle, MNumber, MChoice, MInput, MKey, Refresh, Play, WGet, WPost, WOpen, Address, Ticket, Join, Cycles, Replace, Fastest, Shows, Scores, Clock, Ink }
+-const API_LIST: [(&str, &str, F, &str); 40] = [
++enum F { Log, Has, Encode, Decode, Width, Height, Text, TextWidth, Rect, Line, Image, Time, Me, Players, Fps, Get, Set, MText, MButton, MPage, MToggle, MNumber, MChoice, MInput, MKey, Refresh, Play, WGet, WPost, WOpen, Address, Ticket, Join, Cycles, Replace, Fastest, Shows, Scores, Clock, Ink, DrawTime, Scale, Current, Disc, Preset, Heading, Gap, Teams, Watched, Canvas, Region, Go, Back, WForm, WDelete, SecretGet, SecretPut, SecretRemove, ResourceGauges, Lines, Ring, Recall, Remember }
++const API_LIST: [(&str, &str, F, &str); 63] = [
++    ("draw", "recall", F::Recall, "hud"), ("draw", "remember", F::Remember, "hud"),
++    ("draw", "ring", F::Ring, "hud"),
++    ("draw", "lines", F::Lines, "hud"),
++    ("draw", "resource_gauges", F::ResourceGauges, "hud"),
++    ("web", "form", F::WForm, "web"), ("web", "delete", F::WDelete, "web"),
++    ("credentials", "get", F::SecretGet, "credentials"), ("credentials", "put", F::SecretPut, "credentials"), ("credentials", "remove", F::SecretRemove, "credentials"),
++    ("menu", "canvas", F::Canvas, "menu"), ("menu", "region", F::Region, "menu"), ("menu", "go", F::Go, "menu"), ("menu", "back", F::Back, "menu"),
++    ("game", "teams", F::Teams, "game"), ("game", "watched", F::Watched, "game"),
++    ("menu", "gap", F::Gap, "menu"),
++    ("menu", "preset", F::Preset, "menu"), ("menu", "heading", F::Heading, "menu"),
++    ("draw", "disc", F::Disc, "hud"),
++    ("draw", "time", F::DrawTime, "hud"), ("draw", "scale", F::Scale, "hud"), ("menu", "current", F::Current, "menu"),
+     ("draw", "ink", F::Ink, "hud"),
+     ("draw", "replace", F::Replace, "hud"), ("game", "fastest", F::Fastest, "game"), ("game", "shows", F::Shows, "game"), ("game", "scores", F::Scores, "game"), ("game", "clock", F::Clock, "game"),
+     ("", "log", F::Log, ""), ("plugin", "has", F::Has, ""), ("json", "encode", F::Encode, ""), ("json", "decode", F::Decode, ""),
+@@ -152,6 +168,16 @@ impl Host {
+             F::Decode => { if let Some(j) = a.bytes(0).and_then(Json::parse) { o.json(&j); } }
+             F::Width => { o.num(snap.width as f64); }
+             F::Height => { o.num(1080.0); }
++            F::Recall | F::Remember => {
++                self.drawing()?;
++                let key = a.bytes(0).filter(|b| a.kind(0) == 3 && b.len() <= 80).map(latin).ok_or(a.need(0, "a cache key of at most 80 bytes"))?;
++                if f == F::Remember {
++                    self.frame_cache = Some(FrameCache { key, menu: snap.menu.clone(), selected: snap.selected, width: snap.width, scale: snap.scale, draw: self.draw.clone(), regions: self.regions.clone() });
++                } else if let Some(c) = self.frame_cache.as_ref().filter(|c| c.key == key && c.menu == snap.menu && c.selected == snap.selected && c.width == snap.width && c.scale == snap.scale) {
++                    if self.draw.len() + c.draw.len() > MOST_DRAWN || self.regions.len() + c.regions.len() > MOST_ROWS { return Err("cached drawing exceeds the frame limits".into()) }
++                    self.draw.extend(c.draw.iter().cloned()); self.regions.extend_from_slice(&c.regions); o.bool(true);
++                } else { o.bool(false); }
++            }
+             F::Text => {
+                 self.drawing()?;
+                 let (x, y, s, size, c) = (a.px(0)?, a.px(1)?, a.line(2, 500)?, a.px(3)?.clamp(6.0, 400.0), a.color(4, 5)?);
+@@ -162,13 +188,93 @@ impl Host {
+             F::TextWidth => { o.num(crate::text::cells(&a.line(0, 500)?) as f64 * a.num(1)?.clamp(6.0, 400.0) * 0.5); }
+             F::Rect => { self.drawing()?; self.draw.push(Draw::Rect([a.px(0)?, a.px(1)?, a.px(2)?, a.px(3)?], a.color(4, 5)?)) }
+             F::Line => { self.drawing()?; self.draw.push(Draw::Line([a.px(0)?, a.px(1)?, a.px(2)?, a.px(3)?], a.px(4)?.clamp(0.0, 200.0), a.color(5, 6)?)) }
+-            F::Image => { self.drawing()?; let p = a.line(0, 100)?; if !p.ends_with(".png") || !self.files.contains_key(&p) { return Err(a.need(0, "a .png of this plugin")) } self.draw.push(Draw::Image(p, [a.px(1)?, a.px(2)?, a.px(3)?, a.px(4)?], a.opt(5, 1.0)?.clamp(0.0, 1.0) as f32)) }
++            F::Lines => {
++                self.drawing()?;
++                let b = a.bytes(0).filter(|b| a.kind(0) == 3 && b.len() <= 192000).and_then(|b| std::str::from_utf8(b).ok()).ok_or(a.need(0, "a bounded text buffer of line coordinates"))?;
++                let (width, colour) = (a.px(1)?.clamp(0.0, 200.0), a.color(2, 3)?);
++                let transform = [a.opt(4,1.0)?, a.opt(5,1.0)?, a.opt(6,0.0)?, a.opt(7,0.0)?];
++                let points = if let Some((_, points)) = self.line_cache.iter().find(|(key, _)| key == b) { points.clone() } else {
++                    let mut points = Vec::new(); let mut p = [0.0; 4]; let mut n = 0;
++                    for value in b.split_ascii_whitespace() {
++                        let value: f32 = value.parse().map_err(|_| "invalid line coordinate")?;
++                        if !value.is_finite() || value.abs() > 32768.0 { return Err("line coordinates must be finite and within 32768".into()) }
++                        p[n] = value; n += 1;
++                        if n == 4 {
++                            if points.len() >= MOST_DRAWN - self.draw.len() { return Err("more than 2000 draw calls in a frame".into()) }
++                            points.push(p); n = 0;
++                        }
++                    }
++                    if n != 0 { return Err("a line needs four coordinates".into()) }
++                    let points = Rc::new(points);
++                    // Cached buffers remain charged against each frame's draw
++                    // limit. Bound host-side cache storage as well as Lua memory.
++                    while self.line_cache.len() >= 16 || self.line_cache.iter().map(|(k,p)| k.len()+p.len()*16).sum::<usize>() + b.len()+points.len()*16 > 262144 { self.line_cache.pop_front(); }
++                    self.line_cache.push_back((b.into(),points.clone())); points
++                };
++                if points.len() > MOST_DRAWN - self.draw.len() { return Err("more than 2000 draw calls in a frame".into()) }
++                let mut lines = Vec::with_capacity(points.len());
++                for point in points.iter() {
++                    let mut p = *point;
++                    for i in 0..4 { p[i] = (p[i] as f64 * transform[i%2] + transform[2+i%2]) as f32; }
++                    if p.iter().any(|n| !n.is_finite() || n.abs()>32768.0) { return Err("transformed line coordinates are outside 32768".into()) }
++                    lines.push(Draw::Line(p,width,colour));
++                }
++                self.draw.extend(lines);
++            }
++            F::Ring => {
++                self.drawing()?;
++                let (cx,cy,radius,dash,gap) = (a.num(0)?,a.num(1)?,a.num(2)?,a.num(3)?,a.num(4)?);
++                if radius<0.0 || radius+cx.abs()>32768.0 || radius+cy.abs()>32768.0 || dash<=0.0 || gap<0.0 || !(dash+gap).is_finite() { return Err("invalid dashed ring geometry".into()) }
++                let (width,colour) = (a.px(5)?.clamp(0.0,200.0), a.color(6,7)?);
++                if radius>0.0 {
++                    let perimeter=radius*std::f64::consts::TAU; let period=dash+gap;
++                    let count=(perimeter/period).floor() as usize;
++                    if count>=MOST_DRAWN-self.draw.len() { return Err("more than 2000 draw calls in a frame".into()) }
++                    let key=[cx,cy,radius,dash,gap];
++                    let points=if let Some((_,p))=self.ring_cache.as_ref().filter(|(k,_)| *k==key) { p.clone() } else {
++                        let p=Rc::new((0..=count).map(|i| {
++                            let a=i as f64*period/radius; let b=(i as f64*period+dash).min(perimeter)/radius;
++                            [(cx+a.cos()*radius) as f32,(cy+a.sin()*radius) as f32,(cx+b.cos()*radius) as f32,(cy+b.sin()*radius) as f32]
++                        }).collect::<Vec<_>>());
++                        self.ring_cache=Some((key,p.clone())); p
++                    };
++                    self.draw.extend(points.iter().map(|p| Draw::Line(*p,width,colour)));
++                }
++            }
++            F::Image => { self.drawing()?; let p = a.line(0, 100)?; if !p.ends_with(".png") || !self.files.contains_key(&p) { return Err(a.need(0, "a .png of this plugin")) } self.draw.push(Draw::Image(p, [a.px(1)?, a.px(2)?, a.px(3)?, a.px(4)?], if a.kind(6) == 0 { [1.0, 1.0, 1.0, a.opt(5, 1.0)?.clamp(0.0, 1.0) as f32] } else { a.color(6, 5)? })) }
++            F::Disc => { self.drawing()?; self.draw.push(Draw::Disc([a.px(0)?, a.px(1)?, a.px(2)?.clamp(0.0, 200.0)], a.color(3, 4)?)); }
++            F::DrawTime => { o.num(snap.clock); }
++            F::Scale => { o.num(snap.scale.max(0.01) as f64); }
++            F::Current => { o.op(b'{').field("id", |o| o.str(&snap.menu)).field("item", |o| o.str(&snap.selection)).field("label", |o| o.str(&snap.selection_text)).field("motion", |o| o.bool(snap.motion)).field("selected", |o| o.num(snap.selected as f64 + 1.0)).field("corner", |o| o.bool(snap.corner)); }
++            F::ResourceGauges => {
++                self.drawing()?;
++                if !self.info.may("game") { return Err("resource gauges need the game permission".into()) }
++                if let Some(m) = &snap.watched {
++                    for (i, (name, value, max)) in [("RUBBER", m.rubber * m.rubber_max, m.rubber_max), ("BRAKE", m.brakes, 1.0)].into_iter().enumerate() {
++                        if snap.shows.contains(&name) && max > 0.0 { self.draw.push(Draw::Gauge(value, max, snap.gauges[i], i == 1, a.kind(i) == 1 && a.0[i].n != 0.0)); }
++                    }
++                }
++            }
++            F::Canvas => self.row(Row::Canvas)?,
++            F::Go => { self.pressed("menu.go")?; let page = a.key(0)?; self.ask(Ask::Page(page))?; }
++            F::Back => { self.pressed("menu.back")?; self.ask(Ask::Back)?; }
++            F::Region => {
++                self.drawing()?;
++                if !snap.menu.starts_with(&format!("plugin:{}:", self.info.id)) { return Err("regions belong to this plugin's own page".into()) }
++                let row = a.num(0)?;
++                let count = self.rows.iter().filter(|r| !matches!(r, Row::Canvas | Row::Heading(_) | Row::Gap)).count();
++                if row.fract() != 0.0 || row < 1.0 || row > count as f64 || self.regions.len() >= MOST_ROWS { return Err("region needs an existing row".into()) }
++                let rect = [a.px(1)?, a.px(2)?, a.px(3)?, a.px(4)?];
++                if rect[2] <= 0.0 || rect[3] <= 0.0 { return Err("region needs a positive size".into()) }
++                self.regions.push((row as usize - 1, rect));
++            }
+             F::Time => { if let Some(t) = snap.time { o.num(t); } }
+-            F::Me => if let Some(m) = &snap.me {
+-                o.op(b'{').field("name", |o| o.str(&m.name)).field("alive", |o| o.bool(m.alive)).field("score", |o| o.num(m.score as f64)).field("ping", |o| o.num(m.ping));
++            F::Teams => { o.op(b'{'); for t in &snap.teams { o.op(b'{').field("name", |o| o.str(&t.name)).field("score", |o| o.num(t.score as f64)).field("colour", |o| o.str(&crate::text::hex(t.color).replace("0x", "#"))).op(b'+'); } }
++            F::Me | F::Watched => if let Some(m) = if f == F::Me { &snap.me } else { &snap.watched } {
++                o.op(b'{').field("id", |o| o.num(m.id as f64)).field("team", |o| o.str(&m.team)).field("name", |o| o.str(&m.name)).field("alive", |o| o.bool(m.alive)).field("score", |o| o.num(m.score as f64)).field("ping", |o| o.num(m.ping));
+                 if m.alive { for (k, v) in [("speed", m.speed), ("rubber", m.rubber), ("rubber_max", m.rubber_max), ("brakes", m.brakes)] { o.field(k, |o| o.num(v)); } }
+             },
+-            F::Players => { o.op(b'{'); for p in &snap.players { o.op(b'{').field("name", |o| o.str(&p.name)).field("team", |o| o.str(&p.team)).field("score", |o| o.num(p.score as f64)).field("alive", |o| o.bool(p.alive)).field("own", |o| o.bool(p.own)).field("ping", |o| o.num(p.ping)).field("colour", |o| o.str(&crate::text::hex(p.color).replace("0x", "#"))).op(b'+'); } }
++            F::Players => { o.op(b'{'); for p in &snap.players { o.op(b'{').field("id", |o| o.num(p.id as f64)).field("life", |o| o.num(p.life as f64)).field("name", |o| o.str(&p.name)).field("team", |o| o.str(&p.team)).field("score", |o| o.num(p.score as f64)).field("alive", |o| o.bool(p.alive)).field("own", |o| o.bool(p.own)).field("ping", |o| o.num(p.ping)).field("colour", |o| o.str(&crate::text::hex(p.color).replace("0x", "#"))).op(b'+'); } }
+             F::Replace => { let s = a.line(0, 20)?; if s != "hud" && s != "scores" { return Err("only \"hud\" and \"scores\" can be replaced".into()) } if a.kind(1) == 1 && a.0[1].n == 0.0 { self.replaces.remove(&s); } else { self.replaces.insert(s); } }
+             F::Fastest => if snap.fastest.0 > 0.0 { o.op(b'{').field("name", |o| o.str(&snap.fastest.1)).field("speed", |o| o.num(snap.fastest.0)); }
+             F::Shows => { let s = a.line(0, 20)?.to_uppercase(); o.bool(snap.shows.contains(&&*s)); }
+@@ -178,6 +284,20 @@ impl Host {
+             F::Fps => { o.num(snap.fps as f64); }
+             F::Get => { let k = a.key(0)?; if let Some(v) = self.settings.get(&k) { o.json(v); } else if a.kind(1) != 0 { o.json(&a.value(1)?); } }
+             F::Set => { let k = a.key(0)?; if a.kind(1) == 0 { self.changed |= self.settings.remove(&k).is_some() } else { self.keep(&k, a.value(1)?)? } }
++            F::Preset => {
++                let group = a.key(0)?;
++                if a.0.len() < 2 {
++                    o.str(snap.presets.get(&format!("{} {group}", self.info.id)).map_or("", |s| s.as_str()));
++                } else {
++                    if self.at != At::Press && self.at != At::Settings { return Err("a preset changes only after the player presses a control".into()) }
++                    let name = a.key(1)?;
++                    let full = format!("{group}.{name}");
++                    if !self.files.keys().any(|k| k.starts_with(&format!("presets/{full}/"))) { return Err("no such preset in this plugin".into()) }
++                    self.ask(Ask::Preset(group, full))?;
++                }
++            }
++            F::Gap => self.row(Row::Gap)?,
++            F::Heading => self.row(Row::Heading(a.line(0, 80)?))?,
+             F::MText => self.row(Row::Text(a.line(0, 200)?))?,
+             F::MButton => self.row(Row::Button(a.line(0, 80)?, a.call(1)?))?,
+             F::MPage => self.row(Row::Page(a.line(0, 80)?, a.key(1)?))?,
+@@ -196,14 +316,31 @@ impl Host {
+             F::MKey => { let k = a.key(0)?; if !self.info.actions.iter().any(|x| x.0 == k) { return Err(a.need(0, "one of the actions in plugin.json")) } self.row(Row::Key(k))? }
+             F::Refresh => if !self.asks.iter().any(|a| matches!(a, Ask::Refresh)) { self.ask(Ask::Refresh)? },
+             F::Play => { let p = a.line(0, 100)?; if !p.ends_with(".wav") || !self.files.contains_key(&p) { return Err(a.need(0, "a .wav of this plugin")) } let v = a.opt(1, 1.0)?.clamp(0.0, 1.0); self.ask(Ask::Play(p, v))? }
+-            F::WGet => { let (host, path) = self.site(a)?; let (call, token) = (a.call(1)?, self.token(a, 2)?); self.ask(Ask::Web { post: None, host, path, token, call })? }
++            F::WGet | F::WDelete => { let (host, path) = self.site(a)?; let (call, token) = (a.call(1)?, self.token(a, 2)?); self.ask(Ask::Web { post: None, host, path, token, call, kind: if f == F::WDelete { 3 } else { 0 }, gesture: self.at == At::Press })? }
+             F::WPost => {
+                 let (host, path) = self.site(a)?;
+                 let body = a.bytes(1).filter(|b| a.kind(1) == 5 && b.len() <= 65536).map(latin).ok_or(a.need(1, "a table, 64 KB at most as JSON"))?;
+                 let (call, token) = (a.call(2)?, self.token(a, 3)?);
+-                self.ask(Ask::Web { post: Some(body), host, path, token, call })?
++                self.ask(Ask::Web { post: Some(body), host, path, token, call, kind: 1, gesture: self.at == At::Press })?
++            }
++            F::WForm => {
++                let (host, path) = self.site(a)?;
++                let j = a.bytes(1).filter(|_| a.kind(1) == 5).and_then(Json::parse).ok_or(a.need(1, "a table of form fields"))?;
++                let Json::Obj(fields) = j else { return Err(a.need(1, "a table of form fields")) };
++                if fields.len() > 32 { return Err("too many form fields".into()) }
++                let mut pairs = Vec::new();
++                for (k, v) in fields {
++                    let Json::Str(v) = v else { return Err("form values must be strings".into()) };
++                    if k.len() > 100 || v.len() > 4000 { return Err("form field is too long".into()) }
++                    pairs.push(format!("{}={}", super::credentials::encode(&k), super::credentials::encode(&v)));
++                }
++                let (call, token) = (a.call(2)?, self.token(a, 3)?);
++                self.ask(Ask::Web { post: Some(pairs.join("&")), host, path, token, call, kind: 2, gesture: self.at == At::Press })?;
+             }
+-            F::WOpen => { self.pressed("web.open")?; let (h, p) = self.site(a)?; if h.starts_with("localhost") { return Err("web.open needs a site".into()) } self.ask(Ask::Open(format!("https://{h}{p}")))? }
++            F::SecretGet => { let key = a.key(0)?; if let Some(value) = super::credentials::get(&self.info.id, &key) { o.str(&value); } }
++            F::SecretPut => { let key = a.key(0)?; let value = self.token(a, 1)?; o.bool(super::credentials::put(&self.info.id, &key, &value)); }
++            F::SecretRemove => { let key = a.key(0)?; o.bool(super::credentials::remove(&self.info.id, &key)); }
++            F::WOpen => { if self.at != At::ReplyPress { self.pressed("web.open")?; } let (h, p) = self.site(a)?; if h.starts_with("localhost") { return Err("web.open needs a site".into()) } self.ask(Ask::Open(format!("https://{h}{p}")))? }
+             F::Address => { if let Some(s) = &snap.address { o.str(s); } }
+             F::Ticket => { if snap.address.is_some() && !snap.ticket.is_empty() { o.str(&snap.ticket); } }
+             F::Join => {
+@@ -257,6 +394,9 @@ impl Script {
+     }
+     pub fn load(&self, h: &mut Host, code: &[u8], secs: f64) -> bool { self.within(h, At::Anywhere, |s| unsafe { rcl_lua_load(s, code.as_ptr(), code.len(), c"=main.lua".as_ptr(), secs) != 0 }) }
+     fn within<T>(&self, h: &mut Host, at: At, f: impl FnOnce(*mut c_void) -> T) -> T {
++        // A page rebuild, input, settings change or async reply invalidates its
++        // saved geometry and hit targets before any new state can be displayed.
++        if at != At::Frame { h.frame_cache = None; }
+         h.at = at;
+         HOST.with(|c| std::mem::swap(&mut *c.borrow_mut(), h));
+         let r = f(self.0);
+@@ -281,8 +421,241 @@ impl Script {
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++    #[test]
++    fn competitive_startup_keeps_the_runtime_loading_budget() { let _one = one();
++        let files = Rc::new(folder(std::path::Path::new("plugins/modern-ui")).unwrap());
++        for attempt in 0..12 {
++            let mut info = info(&files, "modern-ui").unwrap();
++            // Never read the player's actual plugin account in a test.
++            info.id = "competitive-startup-test".into();
++            let s = Script::new(&info).unwrap();
++            let mut h = Host { info, files: files.clone(), ..Default::default() };
++            assert!(s.load(&mut h, &files["main.lua"], 0.05), "load {attempt}: {}", s.reason());
++            assert!(s.call(&mut h, At::Anywhere, Some(c"on_load"), 0, &[], 0.05).is_some(), "on_load {attempt}: {}", s.reason());
++        }
++    }
++    #[test]
++    fn cached_frames_keep_hit_regions_and_invalidate_on_input_and_viewport_changes() { let _one = one();
++        let (ok, why, s, mut h) = run(&all(), r##"
++            assert(not pcall(function() draw.remember('page') end))
++            function build() menu.canvas() menu.button('row',function() end) end
++            function save()
++                draw.text(10,20,'saved',20,'#FFFFFF') menu.region(1,10,20,100,30)
++                draw.remember('page')
++            end
++            function recall() return draw.recall('page') end
++            function overflow()
++                for i=1,2000 do draw.rect(0,0,1,1,'#FFFFFF') end
++                assert(not pcall(function() draw.recall('page') end))
++            end
++            function changed() end
++        "##, 0.05);
++        assert!(ok, "{why}");
++        h.snap = Rc::new(Snap { width: 1920.0, scale: 1.0, menu: "plugin:sample:page".into(), ..Default::default() });
++        assert!(s.call(&mut h, At::Page, Some(c"build"), 0, &[], 0.008).is_some());
++        assert!(s.call(&mut h, At::Frame, Some(c"save"), 0, &[], 0.008).is_some(), "{}", s.reason());
++        h.draw.clear(); h.regions.clear();
++        assert_eq!(s.call(&mut h, At::Frame, Some(c"recall"), 0, &[], 0.008), Some(Got::Bool(true)));
++        assert!(matches!(&h.draw[0], Draw::Text(_,_,_,text,_) if text == "saved"));
++        assert_eq!(h.regions, vec![(0,[10.0,20.0,100.0,30.0])]);
++        for snap in [Snap { selected: 1, ..(*h.snap).clone() }, Snap { width: 800.0, ..(*h.snap).clone() }, Snap { scale: 0.5, ..(*h.snap).clone() }, Snap { menu: "other".into(), ..(*h.snap).clone() }] {
++            let old = std::mem::replace(&mut h.snap, Rc::new(snap)); h.draw.clear(); h.regions.clear();
++            assert_eq!(s.call(&mut h, At::Frame, Some(c"recall"), 0, &[], 0.008), Some(Got::Bool(false)));
++            assert!(h.draw.is_empty() && h.regions.is_empty()); h.snap = old;
++        }
++        assert!(s.call(&mut h, At::Frame, Some(c"overflow"), 0, &[], 0.008).is_some(), "{}", s.reason());
++        assert_eq!(h.draw.len(), MOST_DRAWN);
++        for at in [At::Page, At::Press, At::Settings, At::ReplyPress, At::Anywhere] {
++            h.draw.clear(); h.regions.clear();
++            assert!(s.call(&mut h, At::Frame, Some(c"save"), 0, &[], 0.008).is_some());
++            assert!(s.call(&mut h, at, Some(c"changed"), 0, &[], 0.008).is_some());
++            h.draw.clear(); h.regions.clear();
++            assert_eq!(s.call(&mut h, At::Frame, Some(c"recall"), 0, &[], 0.008), Some(Got::Bool(false)));
++        }
++    }
++    #[test]
++    fn populated_competitive_boards_stay_within_the_runtime_frame_budget() { let _one = one();
++        let files = Rc::new(folder(std::path::Path::new("plugins/modern-ui")).unwrap());
++        let info = info(&files, "modern-ui").unwrap(); let s = Script::new(&info).unwrap();
++        let mut h = Host { info, files: files.clone(), ..Default::default() };
++        let mut code = files["main.lua"].clone(); code.extend_from_slice(include_bytes!("../../tools/testdata/competitive-personal.lua"));
++        assert!(s.load(&mut h, &code, 0.05), "{}", s.reason());
++        for (width, height) in [(800.0,600.0),(1920.0,1080.0)] {
++            h.snap = Rc::new(Snap { width: width*1080.0/height, scale: height/1080.0, menu: "plugin:modern-ui:board_tst".into(), ..Default::default() });
++            h.rows.clear();
++            assert!(s.call(&mut h, At::Page, Some(c"test_full_board"), 0, &[], 0.008).is_some(), "{}", s.reason());
++            let mut previous = s.spent();
++            for frame in 1..=600 {
++                Rc::make_mut(&mut h.snap).clock = frame as f64 / 60.0;
++                Rc::make_mut(&mut h.snap).selected = frame / 20 % 10;
++                // A live callback may rebuild the page once a second.
++                if frame % 60 == 0 { h.rows.clear(); assert!(s.call(&mut h, At::Page, Some(c"test_full_board"), 0, &[], 0.008).is_some()); }
++                h.draw.clear(); h.regions.clear();
++                assert!(s.call(&mut h, At::Frame, Some(c"on_frame_menu"), 0, &[], 0.008).is_some(), "frame {frame}: {}", s.reason());
++                assert!(h.draw.len() > 200 && h.draw.len() < MOST_DRAWN);
++                assert!(h.regions.len() >= 14);
++                if frame % 120 == 0 {
++                    let elapsed = s.spent() - previous; previous = s.spent();
++                    assert!(elapsed <= 0.06, "{width}x{height}: 120 board frames used {:.2} ms", elapsed*1000.0);
++                }
++            }
++        }
++    }
++    #[test]
++    fn competitive_replay_matches_the_pinned_cpp_sampler() { let _one = one();
++        let files = std::rc::Rc::new(folder(std::path::Path::new("plugins/modern-ui")).unwrap());
++        let info = info(&files, "modern-ui").unwrap();
++        let s = Script::new(&info).unwrap();
++        let mut h = Host { info, files: files.clone(), ..Default::default() };
++        let mut code = files["main.lua"].clone();
++        code.extend_from_slice(b"\nfunction test_prepare() prepare_replay() end\nfunction test_replay() replay_clock=draw.time() replay_last=draw.time() sample_replay(replay_clock) draw_replay({id='main',motion=false}) return tostring(raw_segment_count) end");
++        assert!(s.load(&mut h, &code, 0.05), "{}", s.reason());
++        assert!(s.call(&mut h, At::Anywhere, Some(c"test_prepare"), 0, &[], 0.05).is_some(), "{}", s.reason());
++        let expected = Json::parse(include_bytes!("../../tools/testdata/competitive-replay.json")).unwrap();
++        for row in expected.get("samples").list() {
++            let time = row.get("time").num();
++            h.snap = std::rc::Rc::new(Snap { width: 1920.0, scale: 1.0, clock: time, menu: "main".into(), ..Default::default() });
++            h.draw.clear();
++            let result = s.call(&mut h, At::Frame, Some(c"test_replay"), 0, &[], 0.008);
++            assert_eq!(result, Some(Got::Str((row.get("segments").num() as usize).to_string())), "{time}: {}", s.reason());
++            let lines: Vec<_> = h.draw.iter().filter_map(|d| if let Draw::Line(p, _, _) = d { Some(p) } else { None }).collect();
++            let ring = (row.get("radius").num() * 8.64 * std::f64::consts::TAU / 12.0).floor() as usize + 1;
++            assert!(lines.len() - ring <= row.get("segments").num() as usize, "at {time}");
++            let length: f64 = lines[ring..].iter().map(|p| ((p[0] - p[2]).abs() + (p[1] - p[3]).abs()) as f64 / 8.64).sum();
++            assert!((length - row.get("length").num()).abs() < 0.03, "{time}: {length}");
++            let heads: Vec<_> = h.draw.iter().filter_map(|d| if let Draw::Disc(p, _) = d { Some(p) } else { None }).collect();
++            assert_eq!(heads.len(), row.get("heads").list().len());
++            for (head, point) in heads.iter().zip(row.get("heads").list()) {
++                let point = point.list();
++                assert!((head[0] as f64 - (1344.0 + (point[0].num() - 60.0) * 8.64)).abs() < 0.001);
++                assert!((head[1] as f64 - (626.4 - (point[1].num() - 60.0) * 8.64)).abs() < 0.001);
++            }
++            assert!(h.draw.len() < MOST_DRAWN);
++        }
++    }
++    #[test]
++    fn competitive_hud_uses_confirmed_deaths_and_watched_resources() { let _one = one();
++        let files = Rc::new(folder(std::path::Path::new("plugins/modern-ui")).unwrap());
++        let info = info(&files, "modern-ui").unwrap(); let s = Script::new(&info).unwrap();
++        let mut h = Host { info, files: files.clone(), ..Default::default() };
++        let mut code = files["main.lua"].clone(); code.extend_from_slice(include_bytes!("../../tools/testdata/competitive-hud.lua"));
++        assert!(s.load(&mut h, &code, 0.05), "{}", s.reason());
++        assert!(s.call(&mut h, At::Anywhere, Some(c"test_ledger"), 0, &[], 0.008).is_some(), "{}", s.reason());
++        let own = Me { id: 1, name: "Ellis".into(), score: 17, speed: 42.0, ..Default::default() };
++        let watched = Me { id: 2, name: "Other".into(), alive: true, speed: 83.0, rubber: 0.25, rubber_max: 6.0, brakes: 0.75, ping: 35.0, ..Default::default() };
++        h.snap = Rc::new(Snap { width: 1920.0, scale: 1.0, me: Some(own), watched: Some(watched), time: Some(4.0), shows: vec!["HUD", "SPEED", "PING", "RUBBER", "BRAKE", "SCORE"], ..Default::default() });
++        h.settings.insert("rubber_value".into(), Json::Bool(true));
++        assert!(s.call(&mut h, At::Frame, Some(c"on_frame_hud"), 0, &[], 0.008).is_some(), "{}", s.reason());
++        let labels: Vec<_> = h.draw.iter().filter_map(|d| if let Draw::Text(_,_,_,s,_) = d { Some(s.as_str()) } else { None }).collect();
++        for label in ["83 m/s", "35 ms", "4.5 / 6", "17"] { assert!(labels.contains(&label), "{label}: {labels:?}"); }
++        assert!(!labels.contains(&"0.75 / 1"), "meter value toggles are independent");
++        h.draw.clear(); h.settings.insert("meter_style".into(), Json::Str("legacy".into()));
++        assert!(s.call(&mut h, At::Frame, Some(c"on_frame_hud"), 0, &[], 0.008).is_some());
++        assert_eq!(h.draw.iter().filter(|d| matches!(d, Draw::Gauge(..))).count(), 2);
++        assert!(h.draw.iter().any(|d| matches!(d, Draw::Text(_,_,_,s,_) if s == "83 m/s")), "legacy gauges keep the competitive HUD");
++    }
++    #[test]
++    fn competitive_replay_stays_within_the_runtime_frame_budget() { let _one = one();
++        let files = Rc::new(folder(std::path::Path::new("plugins/modern-ui")).unwrap());
++        let info = info(&files, "modern-ui").unwrap(); let s = Script::new(&info).unwrap();
++        let mut h = Host { info, files: files.clone(), ..Default::default() };
++        let mut code = files["main.lua"].clone(); code.extend_from_slice(b"\nfunction test_prepare() prepare_replay() replay_clock=24 replay_last=0 sample_replay(24) end");
++        assert!(s.load(&mut h, &code, 0.05), "{}", s.reason());
++        assert!(s.call(&mut h, At::Anywhere, Some(c"test_prepare"), 0, &[], 0.05).is_some(), "{}", s.reason());
++        let mut previous = s.spent();
++        for frame in 1..=600 {
++            h.snap = Rc::new(Snap { width: 1920.0, scale: 1.0, clock: frame as f64 / 60.0, menu: "main".into(), motion: true, ..Default::default() });
++            h.draw.clear();
++            assert!(s.call(&mut h, At::Frame, Some(c"on_frame_menu"), 0, &[], 0.008).is_some(), "frame {frame}: {}", s.reason());
++            if frame % 120 == 0 {
++                let elapsed = s.spent() - previous; previous = s.spent();
++                assert!(elapsed <= 0.06, "120 frames used {:.2} ms; runtime permits 60 ms", elapsed*1000.0);
++            }
++        }
++    }
++    #[test]
++    fn competitive_pages_load_and_presets_require_a_user_action() { let _one = one();
++        let files = std::rc::Rc::new(folder(std::path::Path::new("plugins/modern-ui")).unwrap());
++        let info = info(&files, "modern-ui").unwrap(); let s = Script::new(&info).unwrap();
++        let mut h = Host { info, files: files.clone(), snap: std::rc::Rc::new(Snap { width: 1920.0, scale: 1.0, ..Default::default() }), ..Default::default() };
++        let mut code = files["main.lua"].clone();
++        code.extend_from_slice(b"\nfunction bad_preset() local ok=pcall(function() menu.preset('wall','glass') end) assert(not ok) end\nfunction good_preset() menu.preset('wall','glass') end");
++        assert!(s.load(&mut h, &code, 0.05), "{}", s.reason());
++        for page in ["help", "cameras", "walls", "meters", "appearance"] {
++            h.rows.clear(); assert!(s.call(&mut h, At::Page, Some(c"on_menu"), 0, &[Arg::Str(page)], 0.008).is_some(), "{page}: {}", s.reason());
++            assert!(matches!(h.rows.first(), Some(Row::Heading(_))));
++        }
++        assert!(s.call(&mut h, At::Anywhere, Some(c"bad_preset"), 0, &[], 0.008).is_some());
++        assert!(h.asks.is_empty());
++        assert!(s.call(&mut h, At::Press, Some(c"good_preset"), 0, &[], 0.008).is_some());
++        assert!(matches!(h.asks.last(), Some(Ask::Preset(g, n)) if g == "wall" && n == "wall.glass"));
++        h.snap = std::rc::Rc::new(Snap { width: 1920.0, scale: 1.0, time: Some(10.0), ..Default::default() });
++        h.draw.clear(); assert!(s.call(&mut h, At::Frame, Some(c"on_frame_menu"), 0, &[], 0.008).is_some());
++        assert!(h.draw.is_empty(), "the replay must not paint over a paused live arena");
++    }
++    #[test]
++    fn competitive_personal_pages_validate_data_and_keep_controls_in_the_viewport() { let _one = one();
++        let files = Rc::new(folder(std::path::Path::new("plugins/modern-ui")).unwrap());
++        let info = info(&files, "modern-ui").unwrap(); let s = Script::new(&info).unwrap();
++        let mut h = Host { info, files: files.clone(), ..Default::default() };
++        let mut code = files["main.lua"].clone(); code.extend_from_slice(include_bytes!("../../tools/testdata/competitive-personal.lua"));
++        assert!(s.load(&mut h, &code, 0.05), "{}", s.reason());
++        h.snap = Rc::new(Snap { width: 1920.0, scale: 1.0, menu: "plugin:modern-ui:profile".into(), ..Default::default() });
++        assert!(s.call(&mut h, At::Anywhere, Some(c"test_protocol"), 0, &[], 0.008).is_some(), "{}", s.reason());
++        assert!(s.call(&mut h, At::Press, Some(c"test_auth"), 0, &[], 0.008).is_some(), "{}", s.reason());
++        for (w, height) in [(800.0,600.0),(1280.0,720.0),(1920.0,1080.0),(2560.0,1080.0)] {
++            for page in ["anonymous", "profile", "public", "performance", "history", "honours", "board_tst"] {
++                let shown = if page == "anonymous" { "profile" } else { page };
++                h.snap = Rc::new(Snap { width: w*1080.0/height, scale: height/1080.0, menu: format!("plugin:modern-ui:{shown}"), ..Default::default() });
++                h.rows.clear(); h.draw.clear(); h.regions.clear(); h.asks.clear();
++                assert!(s.call(&mut h, At::Page, Some(c"test_fixture"), 0, &[Arg::Str(page)], 0.008).is_some(), "{page}: {}", s.reason());
++                assert!(matches!(h.rows.first(), Some(Row::Canvas)));
++                assert!(s.call(&mut h, At::Frame, Some(c"on_frame_menu"), 0, &[], 0.008).is_some(), "{page}: {}", s.reason());
++                assert!(!h.regions.is_empty(), "{page}");
++                for (i, (_, [x,y,ww,hh])) in h.regions.iter().enumerate() {
++                    assert!(*x >= 0.0 && *y >= 0.0 && x+ww <= h.snap.width && y+hh <= 1080.0, "{page}: viewport");
++                    assert!(ww*h.snap.scale >= 24.0 && hh*h.snap.scale >= 24.0, "{page}: target size");
++                    for (_, [a,b,c,d]) in &h.regions[..i] { assert!((x+ww).min(a+c) <= x.max(*a) || (y+hh).min(b+d) <= y.max(*b), "{page}: overlapping controls"); }
++                }
++            }
++        }
++    }
+     fn all() -> Info { Info { id: "sample".into(), version: "1.0.0".into(), may: MAY.iter().map(|m| m.0.to_string()).collect(), hosts: vec!["example.com".into()], actions: vec![("go".into(), "Go".into())], ..Default::default() } }
+     fn run(i: &Info, code: &str, secs: f64) -> (bool, String, Script, Host) { let s = Script::new(i).unwrap(); let mut h = Host { info: i.clone(), ..Default::default() }; let ok = s.load(&mut h, code.as_bytes(), secs); (ok, s.reason(), s, h) }
++    #[test] fn presentation_extensions_reject_bad_batches_and_background_actions() { let _one = one();
++        let (ok, why, s, mut h) = run(&all(), r##"
++            local function refused(f) assert(not pcall(f)) end
++            refused(function() menu.go('profile') end)
++            refused(function() menu.back() end)
++            refused(function() menu.preset('wall','glass') end)
++            refused(function() web.form('https://example.com', {bad=12}, function() end) end)
++            refused(function() web.form('https://evil.com', {a='b'}, function() end) end)
++            function on_frame_menu()
++              for _,b in ipairs{'x','0 0 NaN 1','0 0 32769 1','0 1 2',('0 0 1 1 '):rep(2001),(' '):rep(192001)} do
++                refused(function() draw.lines(b,1,'#FFFFFF') end)
++              end
++              draw.lines('0 0 1 1 2 3 4 5',1,'#FFFFFF',.5)
++              refused(function() draw.lines('0 0 1 1',1,'#FFFFFF',1,1e308) end)
++              refused(function() draw.ring(0,0,-1,3,9,1,'#FFFFFF') end)
++              refused(function() draw.ring(0,0,100,1e-9,0,1,'#FFFFFF') end)
++              refused(function() draw.ring(0,0,1,1e308,1e308,1,'#FFFFFF') end)
++              refused(function() menu.region(1,0,0,10,10) end)
++            end
++            function press()
++              web.form('https://example.com/connect',{name='Ellis & +'},function() end)
++              web.delete('https://example.com/account',function() end)
++            end
++            function reply() web.open('https://example.com/approve') end
++        "##, 0.05);
++        assert!(ok, "{why}");
++        assert!(s.call(&mut h, At::Frame, Some(c"on_frame_menu"), 0, &[], 0.008).is_some(), "{}", s.reason());
++        assert_eq!(h.draw.len(), 2, "rejected batches add no geometry");
++        assert!(s.call(&mut h, At::Press, Some(c"press"), 0, &[], 0.008).is_some());
++        assert!(matches!(&h.asks[0], Ask::Web { post: Some(b), kind: 2, gesture: true, .. } if b == "name=Ellis%20%26%20%2B"));
++        assert!(matches!(&h.asks[1], Ask::Web { kind: 3, gesture: true, .. }));
++        assert!(s.call(&mut h, At::ReplyPress, Some(c"reply"), 0, &[], 0.008).is_some());
++        assert!(matches!(h.asks.last(), Some(Ask::Open(_))));
++    }
+     /// The cases of the C++ client's sandbox test, in a text file: name, how it has to end, a word of the reason, the script.
+     #[test] fn every_attack_is_stopped() { let _one = one();
+         let (mut n, mut wrong) = (0, 0);
+@@ -299,9 +672,9 @@ mod tests {
+         println!("{n} scripts"); assert!(n == 33 && wrong == 0);
+     }
+     #[test] fn permissions_decide_what_exists() { let _one = one();
+-        let (ok, why, ..) = run(&Info::default(), "for _, k in ipairs{'draw','game','settings','menu','sound','web','server','practice'} do assert(_G[k] == nil, k) end assert(json and log and plugin.has)", 1.0);
++        let (ok, why, ..) = run(&Info::default(), "for _, k in ipairs{'draw','game','settings','menu','sound','web','server','practice','credentials'} do assert(_G[k] == nil, k) end assert(json and log and plugin.has)", 1.0);
+         assert!(ok, "{why}");
+-        for m in MAY { let (ok, why, ..) = run(&Info { may: vec![m.0.into()], ..Default::default() }, "local n = 0 for _, k in ipairs{'draw','game','settings','menu','sound','web','server','practice'} do if _G[k] then n = n + 1 end end N = n", 1.0); assert!(ok, "{why}") }
++        for m in MAY { let (ok, why, ..) = run(&Info { may: vec![m.0.into()], ..Default::default() }, "local n = 0 for _, k in ipairs{'draw','game','settings','menu','sound','web','server','practice','credentials'} do if _G[k] then n = n + 1 end end N = n", 1.0); assert!(ok, "{why}") }
+         let (ok, _, ..) = run(&Info { may: vec!["server".into()], ..Default::default() }, "assert(server.join == nil and server.address)", 1.0); assert!(ok);
+     }
+     #[test] fn values_go_over_and_come_back() { let _one = one();
+diff --git a/src/plug/test/packages.py b/src/plug/test/packages.py
+index 2868078..bc0ac1d 100644
+--- a/src/plug/test/packages.py
++++ b/src/plug/test/packages.py
+@@ -74,7 +74,7 @@ for n in ["../up.txt", "/abs.txt", "a/../../up.txt", "c:x.txt", "a//b", ".hidden
+ # zipfile would write this one with a slash
+ pack("backslash", "file name", [("main.lua", "x = 1"), ("a@b.txt", "x")], change=lambda d: d.replace(b"a@b.txt", b"a\\b.txt"))
+ pack("same-name", "file name", [("main.lua", "x = 1"), ("A.txt", "x"), ("a.txt", "y")])
+-pack("many", "256 files", [("main.lua", "x = 1")] + [("f%d" % i, "") for i in range(256)])
++pack("many", "512 files", [("main.lua", "x = 1")] + [("f%d" % i, "") for i in range(512)])
+ pack("bomb", "32 MB", [("main.lua", "x = 1"), ("big", b"\0" * 33000000)])
+ pack("bomb-lies", "damaged", [("main.lua", "x = 1"), ("big", b"\0" * 33000000)], change=field(b"PK\1\2", 24, "<I", 1000))
+ pack("large", "8 MB", [("main.lua", "x = 1"), ("big", random.Random(1).randbytes(8000000))])
+diff --git a/src/render.rs b/src/render.rs
+index deae429..a0b03b0 100644
+--- a/src/render.rs
++++ b/src/render.rs
+@@ -23,7 +23,7 @@ pub struct Renderer {
+     v: Vec<f32>, cmd: Vec<Cmd>, pub mode: Mode, pub size: (i32, i32), off: u32, filter: [i32; 4], plug: HashMap<(String, String), u32>,
+     pub models: [Model; 3],
+     /// what a plugin says about the arena; where the camera is; letters over a pale ground are dark
+-    pub arena: Option<std::rc::Rc<Arena>>, pub eye: V2, pub ink: bool,
++    pub arena: Option<std::rc::Rc<Arena>>, pub eye: V2, pub ink: bool, smooth_font: bool,
+ }
+ /// The pictures, and whether each repeats sideways and upwards.
+ static PICTURES: [(T, &[u8], bool, bool); 11] = [
+@@ -83,7 +83,7 @@ impl Renderer {
+             let get = |b: &[u8]| tex::decode(b).ok_or("Windows could not decode the game's pictures.".to_string());
+             let art = [get(ART[0])?, get(ART[1])?];
+             let r = Renderer { gl, u_m, tex, cyc: HashMap::new(), art, v: vec![], cmd: vec![], mode: Mode { tex: 0, add: false, test: false, write: false, near: false, line: false, world: false }, size: (1, 1), off: 0, filter: [0; 4], plug: HashMap::new(),
+-                models: SHAPES.map(|m| model(m).unwrap_or_default()), arena: None, eye: V2::default(), ink: false };
++                models: SHAPES.map(|m| model(m).unwrap_or_default()), arena: None, eye: V2::default(), ink: false, smooth_font: false };
+             r.upload(tex[0], &(1, 1, vec![255; 4]), true, true);
+             for (t, b, s, v) in PICTURES { r.upload(tex[t as usize], &get(b)?, s, v) }
+             Ok(r)
+@@ -124,6 +124,13 @@ impl Renderer {
+         self.filter = f;
+         self.cyc.clear();
+         for i in 1..12 { self.set_filter(self.tex[i], f[GROUP[i]]) }
++        self.font_sampling(self.smooth_font);
++    }
++    /// Downsample a metrics-based atlas with coverage filtering; the stock
++    /// console font and the player's saved texture settings remain independent.
++    pub fn font_sampling(&mut self, smooth: bool) {
++        self.smooth_font = smooth;
++        for i in [T::Font, T::FontX] { self.set_filter(self.tex[i as usize], if smooth { 0x2703 } else { self.filter[3] }); }
+     }
+     fn set_filter(&self, t: u32, f: i32) {
+         let f = if f < 0x2600 { 0x2601 } else { f };
+diff --git a/src/text.rs b/src/text.rs
+index 79377d4..47e139d 100644
+--- a/src/text.rs
++++ b/src/text.rs
+@@ -29,6 +29,12 @@ pub fn aspect_w(size: (i32, i32)) -> f32 { (4.0 / 3.0 * size.1 as f32 / size.0 a
+ pub fn pixelize(x: f32, n: i32) -> f32 { 2.0 * ((0.5 * x * n as f32) as i32 as f32 + 0.5) / n as f32 }
+ 
+ // ---- letters as wide as they are, for a plugin's font ----
++thread_local! { static GEOMETRY: std::cell::Cell<(f32, f32, f32, f32, f32)> = const { std::cell::Cell::new((1.0, 256.0, 256.0, 1.0, 0.0)) }; }
++pub fn font_metrics(m: Option<crate::plug::pack::FontMetrics>) {
++    GEOMETRY.with(|g| g.set(m.as_ref().map_or((1.0, 256.0, 256.0, 1.0, 0.0), |m| (m.aspect * 2.0 * m.height_scale, m.size.0, m.size.1, m.height_scale, m.top_offset))));
++    if let Some(m) = m { OWN.with(|o| *o.borrow_mut() = Some(m.glyphs)); }
++}
++
+ type Widths = Box<[(f32, f32); 256]>;
+ thread_local! { static OWN: std::cell::RefCell<Option<Widths>> = const { std::cell::RefCell::new(None) }; }
+ /// From now on single lines are set with each letter's own width, found in the two pictures; None: all as wide, as in the original.
+@@ -88,8 +94,11 @@ impl Renderer {
+     fn glyph(&mut self, c: u8, l: f32, t: f32, w: f32, h: f32, small: bool, col: C4) {
+         let (n, tw, th, px, tex) = if small { ((c as i32 - 32) & 255, 5.0 / 128.0, 9.0 / 128.0, 0.5 / 128.0, T::FontS) }
+             else if c < 128 { (c as i32, 1.0 / 16.0, 1.0 / 8.0, 0.5 / 256.0, T::Font) } else { (c as i32 - 128, 1.0 / 16.0, 1.0 / 8.0, 0.5 / 256.0, T::FontX) };
++        let (stretch, iw, ih, height_scale, top_offset) = GEOMETRY.with(|g| g.get());
++        let (w, h, t) = if !small && proportional_on() { (w * stretch, h * height_scale, t + h * top_offset) } else { (w, h, t) };
++        let (px, py) = if !small && proportional_on() { (0.5 / iw, 0.5 / ih) } else { (px, px) };
+         let (x, y) = ((n % 16) as f32, (n / 16) as f32);
+-        let (u0, u1, v0, v1) = (x * tw + px, (x + 1.0) * tw - px, y * th + px, (y + 1.0) * th - px);
++        let (u0, u1, v0, v1) = (x * tw + px, (x + 1.0) * tw - px, y * th + py, (y + 1.0) * th - py);
+         self.flat(tex);
+         self.quad([[l, t - h, 0.0, u0, v1], [l + w, t - h, 0.0, u1, v1], [l + w, t, 0.0, u1, v0], [l, t, 0.0, u0, v0]], col);
+     }
+@@ -99,7 +108,7 @@ impl Renderer {
+         let mut i = 0;
+         let mut mark = None;
+         loop {
+-            if f.cursor.is_some_and(|k| k.1 == i) { mark = Some((f.left + f.x as f32 * f.cw, f.top - f.line as f32 * f.ch)) }
++            if f.cursor.is_some_and(|k| k.1 == i) { mark = Some((f.left + f.pen.unwrap_or(f.x as f32) * f.cw, f.top - f.line as f32 * f.ch)) }
+             let Some(&k) = c.get(i) else { break };
+             if k == '\n' { f.line += 1; f.x = 0; i += 1; continue }
+             if k == ' ' || k == '\t' {
+@@ -148,10 +157,10 @@ impl Renderer {
+     /// One line around `x`: -1 starts there, 0 centres, 1 ends there. It shrinks when it does not fit.
+     #[allow(clippy::too_many_arguments)]
+     pub fn text(&mut self, x: f32, y: f32, mut w: f32, mut h: f32, s: &str, center: i32, c: C4, cursor: Option<(u8, usize)>, codes: Codes) {
+-        let own = proportional_on() && cursor.is_none() && codes == Codes::Use;
++        let own = proportional_on();
+         // such letters keep their own shape: a cell of the picture is half as wide as it is high
+         if own { w = h * 0.5 * self.size.1 as f32 / self.size.0 as f32 }
+-        let n = if own { cells(&plain(s)) } else if codes == Codes::Use { len(s) as f32 } else { s.chars().count() as f32 };
++        let n = if own { cells(&if codes == Codes::Use { plain(s) } else { s.into() }) } else if codes == Codes::Use { len(s) as f32 } else { s.chars().count() as f32 };
+         let room = match center { -1 => 0.9 - x, 0 => 1.9, _ => x + 0.9 };
+         let top = y + h * 0.5;
+         if n * w > room { h *= room / (n * w); w = room / n }
+diff --git a/src/win.rs b/src/win.rs
+index 2889afb..3fa7408 100644
+--- a/src/win.rs
++++ b/src/win.rs
+@@ -21,6 +21,7 @@ pub type H = *mut c_void;
+     pub fn GetForegroundWindow() -> H;
+     pub fn ClientToScreen(h: H, p: *mut RECT) -> i32;
+     pub fn GetKeyState(k: i32) -> i16;
++    pub fn SystemParametersInfoW(action: u32, param: u32, data: H, flags: u32) -> i32;
+     pub fn GetClientRect(h: H, r: *mut RECT) -> i32;
+     pub fn GetWindowRect(h: H, r: *mut RECT) -> i32;
+     pub fn AdjustWindowRect(r: *mut RECT, s: u32, m: i32) -> i32;
+@@ -204,3 +205,9 @@ pub fn alt() -> bool { unsafe { GetKeyState(0x12) < 0 } }
+ pub fn alert(s: &str) { unsafe { MessageBoxW(std::ptr::null_mut(), wide(s).as_ptr(), wide("RCL").as_ptr(), 0x10); } }
+ 
+ pub fn clock() -> (u32, u32) { let mut t = [0u16; 8]; unsafe { GetLocalTime(&mut t) } (t[4] as u32, t[5] as u32) }
++
++/// Use the same Windows menu-animation preference as the competitive client.
++pub fn menu_motion() -> bool {
++    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ENABLED.get_or_init(|| { let mut enabled = 1i32; unsafe { SystemParametersInfoW(0x1002, 0, (&mut enabled as *mut i32).cast(), 0); } enabled != 0 })
++}

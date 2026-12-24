@@ -1,5 +1,27 @@
 # RCL plugins
 
+## Rust client: aesthetics 0.4.2 / API 6
+
+[Download the Windows test bundle](https://github.com/jamie-legg/rcl-plugins/releases/download/modern-ui-v0.4.2/Retrocycles-Aesthetics-0.4.2-windows-x86_64.zip),
+or [download the plugin](https://github.com/jamie-legg/rcl-plugins/releases/download/modern-ui-v0.4.2/modern-ui.rclp)
+for an API 6 host. Jamie/Syn: [complete client integration handoff](docs/aesthetics-client-integration.md). See [installation and validation limits](plugins/modern-ui/README.md).
+
+The corrected renderer requires a compatible executable. Stock API 2 and the
+older API 3/4 previews do not support this package. Versions 0.3.0 and 0.3.1 were
+incomplete adaptations; see the [reference audit](docs/aesthetics-reference-audit.md).
+The reference remains the latest `37715/retrocycles` source, `7eb28e1d`.
+
+Aesthetics contains no accounts, profiles, leaderboards, dashboards, queues or
+web access. The [competitive prototype](prototypes/rcl-competitive/README.md)
+is preserved separately. The catalogue remains subject to Syn's normal review
+and signing process. `tools/rclp.py` checks API 1 and Rust API 2–6 packages without
+changing the catalogue's signature format.
+
+## Original C++ client (API 1)
+
+The instructions below apply to the older API 1 host, including its different
+installation directory. They do not describe installation into the Rust client.
+
 A plugin changes how Retrocycles RCL looks, shows something more on screen, or helps you practise. This is everything you need to make one and share it.
 
 ## Make one in five minutes

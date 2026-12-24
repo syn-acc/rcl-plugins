@@ -1,0 +1,20 @@
+{
+  "id": "rcl-competitive",
+  "name": "RCL Competitive Prototype",
+  "version": "0.1.0",
+  "api": 3,
+  "author": "Ellis / retrocycles contributors",
+  "licence": "GPL-2.0-or-later",
+  "summary": "Experimental read-only RCL profiles and leaderboards. Requires the preserved API 3 host. Queues are not implemented.",
+  "permissions": [
+    "hud",
+    "game",
+    "menu",
+    "settings",
+    "web",
+    "credentials"
+  ],
+  "hosts": [
+    "retrocyclesleague.com"
+  ]
+}

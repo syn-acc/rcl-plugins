@@ -1,0 +1,37 @@
+[
+  {
+    "case": "api6-final",
+    "accepted": true,
+    "exit_code": 0,
+    "exe_sha256": "62531526d640658b01242d92c0b1484263ebe2c2603fc25b65dfd23ee1312743",
+    "plugin_sha256": "f4a99de0723a9312e24699672933535e1254fc4f5509a9617822d2d15a676911"
+  },
+  {
+    "case": "api6-host-copy",
+    "accepted": true,
+    "exit_code": 0,
+    "exe_sha256": "62531526d640658b01242d92c0b1484263ebe2c2603fc25b65dfd23ee1312743",
+    "plugin_sha256": "76e6880400531fb4a472586687632bb22b194c49be3a64bb7e465bac9f2ddda2"
+  },
+  {
+    "case": "api6-loads-api5",
+    "accepted": true,
+    "exit_code": 0,
+    "exe_sha256": "62531526d640658b01242d92c0b1484263ebe2c2603fc25b65dfd23ee1312743",
+    "plugin_sha256": "54dfb242a3697b76629c81502aa4a298f6c9d95ebf56b3012ea76d7af3336d8d"
+  },
+  {
+    "case": "api6-loads-api4",
+    "accepted": true,
+    "exit_code": 0,
+    "exe_sha256": "62531526d640658b01242d92c0b1484263ebe2c2603fc25b65dfd23ee1312743",
+    "plugin_sha256": "57a61bf808e736a84d70f135da18510456fb2abab58accd2ebaf4ef4e3d02b39"
+  },
+  {
+    "case": "api5-rejects-api6",
+    "accepted": false,
+    "exit_code": 1,
+    "exe_sha256": "784e3754eaca840f378fae56d540fe8e0f6517e9ce9649a8a5208d4f7489d563",
+    "plugin_sha256": "f4a99de0723a9312e24699672933535e1254fc4f5509a9617822d2d15a676911"
+  }
+]

@@ -1,0 +1,7 @@
+
+running 2 tests
+test plug::aesthetics_acceptance::aesthetics_exit_disable_and_reenable_keep_the_plugin ... ok
+test plug::aesthetics_acceptance::aesthetics_menu_animation_and_gameplay_stay_within_host_limits ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 79 filtered out; finished in 6.20s
+

@@ -1,0 +1,5 @@
+Plugin font: DirectWrite, native-pixel grayscale glyphs.
+344 frames in 5.29s, 65 per second
+capture native-font=false
+capture preferences fps=360 floor=3 floor-filter=9987 bike=9987
+capture screen main scores=false

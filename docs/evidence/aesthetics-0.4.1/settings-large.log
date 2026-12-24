@@ -1,0 +1,5 @@
+Plugin font: DirectWrite, native-pixel grayscale glyphs.
+183 frames in 3.90s, 47 per second
+capture native-font=true
+capture screen mui_settings scores=false
+capture plugin modern-ui running

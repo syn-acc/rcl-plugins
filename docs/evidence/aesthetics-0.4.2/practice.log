@@ -1,0 +1,8 @@
+Plugin font: DirectWrite, native-pixel grayscale glyphs.
+361 frames in 11.68s, 31 per second
+capture camera mode=1 fov=85
+capture native-font=true
+capture preferences fps=60 floor=3 floor-filter=9987 bike=9987
+capture screen game scores=false
+capture plugin modern-ui running
+turns 0 heading (0, -1) braking false alive true binds 64

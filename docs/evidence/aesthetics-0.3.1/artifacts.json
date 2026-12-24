@@ -1,0 +1,19 @@
+{
+  "version": "0.3.1",
+  "files": [
+    {
+      "name": "modern-ui.rclp",
+      "bytes": 2530742,
+      "sha256": "a66aa00fc332a194b4f0724fd314901878a7507e9d90abd5098e4accbe616dc9"
+    },
+    {
+      "name": "menu-preview.png",
+      "bytes": 44676,
+      "sha256": "ecd7f0aec0d3605e9831e0125f5755014a32b0f9a501ef95a1dee27ae3d4acd5"
+    }
+  ],
+  "environment": "Wine 11 / Xvfb",
+  "standard_client": "d2e5e852eb0e456a378533c8ac844fea200ad40a",
+  "preview_client": "a5d7c3d623d8e1dd920fc2d409d72f15d3be58a0",
+  "note": "API 2 screenshots precede documentation-only package edits; preview screenshots and native package checks use the final package."
+}
